@@ -78,26 +78,18 @@ class IndexView(TemplateView):
                 if revision is not None and int(revision) > pub.version:
                     raise Http404(f"Publication {project_id} has no version {revision}")
                 if not pub.is_published:
-                    # A withdrawn publication's DOI still resolves here (DataCite expects a
-                    # tombstone page, not a 404), so the page still renders -- but with no
-                    # citation/JSON-LD metadata, and noindex. Matches SitemapView, which leaves it
-                    # out for the same reason.
+                    # Withdrawn: its DOI still resolves here (DataCite expects a tombstone page,
+                    # not a 404), so it renders noindex with no metadata, and out of the sitemap.
                     logger.info(f"Publication {project_id} is unpublished; serving it without metadata.")
                     context["noindex_publication"] = True
                 elif not pub.is_indexable:
-                    # Mid first publish: the files are still being transferred, or the DOI isn't
-                    # findable yet, so the page's file links and DOI wouldn't resolve. Served the same way
-                    # until publish_publication_doi (project_publish_operations.py) marks it
-                    # indexable; SitemapView leaves it out meanwhile.
+                    # Mid first publish: its files or DOI don't resolve yet. Served like a withdrawn
+                    # one until publish_publication_doi marks it indexable.
                     logger.info(f"Publication {project_id} isn't indexable yet; serving it without metadata.")
                     context["noindex_publication"] = True
                 else:
-                    # `revision` (the URL's `vN` suffix -- see public_data/urls.py) can't select a
-                    # specific version's content: Publication is keyed by bare project_id and always
-                    # holds only the latest republish (see get_schema_org_json's `version` comment).
-                    # A mismatch means this link was minted against an older version that's since
-                    # been superseded; get() 301s it to the current version's URL -- worth knowing
-                    # about even though there's no old content left to serve.
+                    # Publication only holds the current version, so an older `vN` link is 301'd to
+                    # it by get(). Logged, since it means a link to a superseded version is in use.
                     if revision is not None and int(revision) != pub.version:
                         logger.warning(
                             f"Publication {project_id} was requested at revision {revision}, but "
@@ -107,36 +99,23 @@ class IndexView(TemplateView):
                     context["schema_org_json"] = dumps_json_ld(schema_org_json)
                     context["citation_context"] = citation_context
                     context["publisher"] = get_publisher_name()
-                    # Reuse the same get_landing_page_url-derived value already resolved for the
-                    # JSON-LD's own `url` (rather than falling back to base.html's default
-                    # request.build_absolute_uri) so <link rel="canonical">/og:url can't disagree
-                    # with what this same page's structured data claims as its URL -- see
-                    # get_landing_page_url's docstring for why that's not just the current
-                    # request's own URL (a stale ?vN revision link, or a deployment where
-                    # PORTAL_PUBLICATION_DATACITE_URL_PREFIX points at a different host than the
-                    # one serving this request).
+                    # The JSON-LD's `url`, so canonical/og:url always match the structured data,
+                    # even when the request came in on another host or version.
                     context["canonical_url"] = schema_org_json.get("url")
             except Publication.DoesNotExist:
-                # Unlike the catch-all fallback route (public_data/urls.py's `index_fallback`,
-                # which never captures a project_id and legitimately needs to keep rendering
-                # this same shell for the SPA's other in-app views), landing here means the URL
-                # matched the specific `{published_prefix}.{project_id}` pattern and named a
-                # project_id that doesn't exist. That's a real not-found, not a client-side
-                # route Django doesn't otherwise know about -- serving it as a 200 (as this used
-                # to) is exactly the soft-404 pattern Google's own guidance asks sites to avoid
-                # in favor of a genuine 404 status.
+                # A landing-page URL naming no publication is a real 404, not a soft 404 (the app
+                # shell at 200), which Google asks sites to avoid.
                 raise Http404(f"No publication found for project {project_id}")
             except Http404:
                 raise
             except Exception as e:
                 logger.exception(f"Failed to build meta tags for project {project_id}: {e}")
         elif self._is_catalog_page():
-            datasets = _get_catalog_datasets(self.request)
-            # With nothing to list, the page stays the noindex app shell.
-            if datasets:
-                context["catalog_datasets"] = datasets
-                context["publisher"] = get_publisher_name()
-                context["canonical_url"] = f"{get_publication_origin(self.request)}{self.request.path}"
+            # Indexable even with nothing to list yet, since the sitemap always lists it.
+            context["catalog_page"] = True
+            context["catalog_datasets"] = _get_catalog_datasets(self.request)
+            context["publisher"] = get_publisher_name()
+            context["canonical_url"] = f"{get_publication_origin(self.request)}{self.request.path}"
         context["setup_complete"] = (
             False if self.request.user.is_anonymous else self.request.user.profile.setup_complete
         )
@@ -420,41 +399,22 @@ class PublicationSubpathNotFoundView(View):
 
 
 class SitemapView(View):
-    """XML sitemap (https://www.sitemaps.org/protocol.html) enumerating every published
-    dataset's landing-page URL, so crawlers -- and Google Dataset Search's own onboarding
-    guidance specifically recommends this for a dataset repository -- can discover publications
-    that aren't otherwise linked from a crawlable page (the workbench UI that lists them is a
-    client-rendered, authenticated-by-default SPA view).
+    """XML sitemap (https://www.sitemaps.org/protocol.html) of the published-dataset pages, as Google
+    Dataset Search recommends for a dataset repository: the catalog page (on DPMP) and every
+    publication whose landing page is indexable (sitemap.py's build_sitemap_entries). A publication
+    whose metadata fails to build renders noindex, so it's left out rather than submitted.
 
-    Deliberately hand-rolled rather than django.contrib.sitemaps.Sitemap: that framework always
-    builds each <loc> as f"{protocol}://{domain}{location()}" against django.contrib.sites'
-    configured Site (not installed here -- see INSTALLED_APPS), which in any case only knows a
-    single domain -- whereas a publication's real landing-page URL is already resolved
-    per-deployment by get_landing_page_url (via PORTAL_PUBLICATION_DATACITE_URL_PREFIX), which
-    some deployments point at a different host entirely. Reusing that same helper keeps every
-    <loc> here byte-identical to the `url`/canonical link the corresponding page already claims
-    for itself, instead of adding a second, independently-drifting way to build the same URL.
+    Hand-rolled rather than django.contrib.sitemaps, which builds every <loc> on one configured Site:
+    each <loc> here is get_landing_page_url's, the same URL the page claims as canonical and the DOI
+    resolves to.
 
-    Only lists publications whose landing page will actually be indexable. When
-    get_citation_context fails for a publication (e.g. an unmapped license), IndexView logs it
-    and renders that page as the generic `noindex` shell with no JSON-LD -- so listing it here
-    would submit a URL Search Console then reports as "Submitted URL marked noindex". Running the
-    same get_citation_context call IndexView makes, with the same broad except, keeps the two in
-    step; each omission is logged at ERROR so the broken publication gets noticed and fixed
-    instead of silently dropping out of search.
+    Up to SITEMAP_MAX_URLS entries it's one <urlset>; past that, a <sitemapindex> of numbered files
+    (sitemap-1.xml, -2, ...) in the same directory, so the entry point never changes. With nothing to
+    list (a portal without the catalog page and with no publications) it 404s, as an empty <urlset>
+    is invalid.
 
-    Up to SITEMAP_MAX_URLS publications, /published-datasets/sitemap.xml is one <urlset> listing
-    them all. Past that (the protocol's per-file limit), it becomes a <sitemapindex> pointing at
-    numbered sitemap files (/published-datasets/sitemap-1.xml, -2, ...), each a <urlset> of up to
-    SITEMAP_MAX_URLS publications in project_id order. The entry point's URL stays the same either
-    way, so robots.txt and Search Console never need to change. Every numbered file sits in the
-    same directory as the landing pages it lists, as the protocol's same-path rule requires.
-
-    The entries (not the rendered XML) are cached for SITEMAP_CACHE_SECONDS, keyed by the origin
-    their <loc>s are built against (which can be the request's own host), so the index and every
-    numbered file are cut from the same list. The cache is skipped, not fatal, if it's unreachable
-    or rejects the value (memcached's default 1 MB item limit is reached at roughly ten thousand
-    publications, after which every request rebuilds the list).
+    The entries are cached for SITEMAP_CACHE_SECONDS per origin, so the index and its files are cut
+    from one list. The cache is skipped, not fatal, when it's unreachable or rejects the value.
     """
 
     def get(self, request, *args, page=None, **kwargs):
@@ -466,7 +426,8 @@ class SitemapView(View):
         return HttpResponse(render_sitemap(request, entries, page), content_type="application/xml")
 
     def _get_entries(self, request):
-        cache_key = f"public_data:sitemap_entries:{get_publication_origin(request)}"
+        # v2: entries hold datetimes, not date strings.
+        cache_key = f"public_data:sitemap_entries:v2:{get_publication_origin(request)}"
         try:
             entries = cache.get(cache_key)
         except Exception:

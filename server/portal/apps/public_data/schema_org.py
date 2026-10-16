@@ -383,10 +383,10 @@ def _get_record_sets(file_objs, project_id, request):
     """Build the Croissant `recordSet` list (one cr:RecordSet per CSV/TSV file that has known
     columns) from `file_objs` -- the same combined list `distribution` is built from, so every
     recordSet's `source.fileObject` resolves to a `distribution` entry. This only ever reads
-    metadata already stored on `fileObjs` (the `columns` field) -- it does no file I/O of its
-    own, since this runs on every page request. Nothing populates `columns` yet (see
-    FileColumn), so today this returns [] and the Dataset is emitted with no `recordSet` --
-    which Croissant allows; it isn't one of REQUIRED_CROISSANT_FIELDS.
+    metadata already stored on `fileObjs` (the `columns` field, loaded from the archive job's columns
+    manifest by load_publication_file_checksums) -- it does no file I/O of its own, since this runs
+    on every page request. Without stored columns the Dataset has no `recordSet`, which Croissant
+    allows; it isn't one of REQUIRED_CROISSANT_FIELDS.
     """
 
     record_sets = []
@@ -584,12 +584,8 @@ def get_schema_org_json(pub, project_id, request, file_objs=None, file_sets=Fals
         # Recommended by Google's Dataset guidance; the same cover image as og:image.
         "image": get_cover_image_url(base_meta, project_id, request),
         "identifier": doi_url(doi) or landing_page_url,
-        # Recommended by both schema.org/Croissant -- a canonical URL for this exact dataset's
-        # identity, distinct from `url` (the landing *page*, which could theoretically move).
-        # Only worth stating when there's a real DOI to point at: with no DOI, `identifier`
-        # already falls back to this same landing-page `url` above, and sameAs===url would be a
-        # vacuous "same as itself" claim rather than a second, independent identity URL. Dropped
-        # by the empty-field cleanup below when doi is falsy, like `keywords`/`citation`.
+        # The DOI as the dataset's identity URL, distinct from the landing page's `url`. Dropped
+        # below when there's no DOI, rather than repeating `url`.
         "sameAs": doi_url(doi),
         "creator": creators,
         # Google's Dataset guidance recommends a `url` on Organizations. The publisher is this
@@ -600,21 +596,10 @@ def get_schema_org_json(pub, project_id, request, file_objs=None, file_sets=Fals
         # Date only: publish_project stores a full timestamp with no timezone, and DataCite's Issued
         # date and citation_publication_date are both the date alone.
         "datePublished": _get_date_published(base_meta, project_id),
-        # Publication.last_updated (auto_now=True) already backs the sitemap's <lastmod> for
-        # this same publication -- reusing it here rather than sourcing from base_meta means
-        # `dateModified` tracks every republish (project_publish_operations.py's update_or_create)
-        # automatically, with no separate metadata field to keep in sync.
+        # Publication.last_updated, the sitemap's <lastmod> too, so it tracks every republish.
         "dateModified": pub.last_updated.isoformat() if pub.last_updated else None,
-        # Sourced from Publication.version (project_publish_operations.py bumps this on every
-        # republish), not from the URL's own `vN` suffix (see public_data/urls.py's `revision`
-        # group) -- Publication is keyed by bare project_id and update_or_create'd in place on
-        # republish, so it never retains old versions' value/tree. A stale `revision` in the URL
-        # (e.g. a link to v2, visited after a v3 republish) is 301'd to v3's URL and renders v3's
-        # content throughout, so claiming the URL's version number would contradict every other
-        # field in this same document. pub.version is the only value
-        # that's ever consistent with the content actually being rendered. A string, matching
-        # DataCite's `version` (datacite_operations.py) -- schema.org allows Text there, and a bare
-        # "2" satisfies Croissant's MAJOR[.MINOR[.PATCH]] pattern as-is.
+        # Publication.version, not the URL's `vN`: Publication only holds the latest version, and a
+        # stale `vN` URL 301s to it. A string, like DataCite's `version`.
         "version": str(pub.version),
         "includedInDataCatalog": _named_node("DataCatalog", publisher_name, get_catalog_url(request)),
         "distribution": _get_distribution(

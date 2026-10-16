@@ -364,19 +364,15 @@ class PublicationVersionView(BaseApiView):
         except ProjectMetadata.DoesNotExist as exc:
             raise ApiException("User does not have access to the requested project", status=403) from exc
 
-        print("project_id:", project_id)
-
         publication = Publication.objects.get(project_id=project_id)
         version = publication.version + 1
-
-        print(f"Version: {version}")
 
         source_system_id = f"{settings.PORTAL_PROJECTS_REVIEW_SYSTEM_PREFIX}.{project_id}"
         _require_license(source_system_id)
         published_workspace_id = get_published_workspace_id(project_id, version)
         published_system_id = f"{settings.PORTAL_PROJECTS_PUBLISHED_SYSTEM_PREFIX}.{published_workspace_id}"
 
-        print(f"Published Workspace ID: {published_workspace_id}")
+        logger.debug(f"Publishing {project_id} v{version} to workspace {published_workspace_id}.")
 
         try:
             create_publication_workspace(
