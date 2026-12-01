@@ -250,6 +250,7 @@ _PORTAL_PUBLICATION_RANCH_SYSTEM_ID = ""
 _PORTAL_PUBLICATION_DATACITE_SHOULDER = ""
 _PORTAL_PUBLICATION_DATACITE_URL_PREFIX = ""
 _DATACITE_URL = "https://api.test.datacite.org/"
+_PUBLICATION_REVIEWERS = []
 
 ########################
 # Custom Portal Template Assets

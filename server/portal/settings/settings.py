@@ -847,4 +847,4 @@ if os.path.isfile(os.path.join(BASE_DIR, "settings", "settings_local.py")):
 """
 SETTINGS: PUBLICATIONS
 """
-PUBLICATION_REVIEWERS = getattr(settings_secret, "_PUBLICATION_REVIEWERS", [])
+PUBLICATION_REVIEWERS = getattr(settings_custom, "_PUBLICATION_REVIEWERS", [])
