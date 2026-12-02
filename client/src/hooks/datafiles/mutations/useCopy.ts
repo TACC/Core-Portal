@@ -94,7 +94,12 @@ function useCopy() {
       payload: { operation: 'copy', status: newStatus },
     });
 
-  const { mutateAsync } = useMutation({ mutationFn: copyFileUtil });
+  const { mutateAsync } = useMutation({
+    // The global success handler uses this key to scope query invalidation.
+    // Copy listings refresh through the callback or transfer notification.
+    mutationKey: ['datafiles', 'copy'],
+    mutationFn: copyFileUtil,
+  });
   const copy = ({
     srcApi,
     destApi,

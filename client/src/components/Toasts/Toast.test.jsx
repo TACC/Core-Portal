@@ -165,6 +165,25 @@ describe('getToastMessage', () => {
       )
     ).toEqual('File started copying to testfol');
 
+    expect(
+      getToastMessage(
+        {
+          ...dataFilesCopy,
+          extra: {
+            ...dataFilesCopy.extra,
+            copy_count: 3,
+            response: {
+              ...dataFilesCopy.extra.response,
+              source: 'agave://cloud.corral.work.username//testfol/test.png',
+              systemId: 'cep.local.project.username.CEP-1',
+            },
+          },
+        },
+        systemsFixture.storage.configuration,
+        projectsFixture.listing.projects
+      )
+    ).toEqual('3 Files started copying to testfol');
+
     // Between different systems and https source
     expect(
       getToastMessage(

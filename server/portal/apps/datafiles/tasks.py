@@ -6,7 +6,7 @@ import os
 from celery import shared_task
 from django.contrib.auth import get_user_model
 
-from portal.apps.notifications.models import Notification
+from portal.apps.datafiles.utils import notify
 from portal.apps.search.tasks import tapis_indexer
 
 logger = logging.getLogger(__name__)
@@ -21,6 +21,14 @@ def _retry_countdown(retries):
 
 @shared_task(bind=True, queue="default", max_retries=290)
 def monitor_transfer(self, username, source_system, response):
+    """Poll a Tapis transfer and notify the user of its outcome.
+
+    If the transfer is still running or a status lookup fails, retry after
+    30 seconds and double the delay on each retry up to five minutes.
+    The 290 retries span roughly 24 hours of scheduled wait time. If they
+    run out before the outcome is known, notify the user that completion
+    could not be confirmed. On success, schedule destination indexing.
+    """
     # Use a fresh client on each check so long transfers survive token refresh.
     from portal.apps.datafiles.views import get_tapis_client
 
@@ -62,12 +70,10 @@ def monitor_transfer(self, username, source_system, response):
     elif status != "COMPLETED":
         message = f"File copy to {destination} {status.lower()}"
 
-    Notification.objects.create(
-        event_type="data_files",
+    notify(
         operation="copy",
-        user=username,
+        username=username,
         status="SUCCESS" if status == "COMPLETED" else "WARNING" if status == "UNKNOWN" else "ERROR",
         message=message,
-        read=True,
         extra={"transfer_complete": True, "response": {**response, "pending": False, "status": status}},
     )

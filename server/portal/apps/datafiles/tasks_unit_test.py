@@ -11,7 +11,7 @@ def transfer_mocks():
     with (
         patch("portal.apps.datafiles.tasks.get_user_model"),
         patch("portal.apps.datafiles.views.get_tapis_client") as get_client,
-        patch("portal.apps.datafiles.tasks.Notification.objects.create") as notify,
+        patch("portal.apps.datafiles.utils.Notification.objects.create") as notify,
         patch("portal.apps.datafiles.tasks.tapis_indexer.apply_async") as index,
     ):
         yield get_client.return_value, notify, index

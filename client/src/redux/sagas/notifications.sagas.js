@@ -10,7 +10,7 @@ import {
 import { eventChannel } from 'redux-saga';
 import ReconnectingWebSocket from 'reconnecting-websocket';
 import { fetchUtil } from 'utils/fetchUtil';
-import { parse } from 'query-string';
+import queryStringParser from 'query-string';
 
 export const createNotificationsSocket = () =>
   new ReconnectingWebSocket(`wss://${window.location.host}/ws/notifications/`);
@@ -104,7 +104,7 @@ export function* handleSocket(action) {
         const { response } = action.extra;
         const destination = getTransferDestination(response);
         const params = yield select((state) => state.files.params);
-        const { query_string: queryString, filter } = parse(
+        const { query_string: queryString, filter } = queryStringParser.parse(
           window.location.search
         );
         for (const section of ['FilesListing', 'modal']) {
