@@ -43,8 +43,6 @@
   column-gap: 2rem;
 }
 
-/* Elements: Callout */
-
 .callout {
   border-left: 4px solid var(--global-color-primary--dark);
   background-color: var(--global-color-primary--xx-light, #f4f4f4);
