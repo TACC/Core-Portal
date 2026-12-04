@@ -1,7 +1,4 @@
-/* Elements */
-
 .root {
-  /* Section already scrolls (contentShouldScroll), so no overflow here */
   padding-top: var(--global-space--section-left);
   padding-right: var(--global-space--section-left);
   padding-bottom: 3rem;
@@ -58,8 +55,6 @@
   margin: 0.25rem 0 0;
 }
 
-/* Elements: Table */
-
 .table-wrapper {
   overflow-x: auto;
   margin-bottom: 1rem;
@@ -83,8 +78,6 @@
   font-weight: 500;
 }
 
-/* Elements: Tutorial Videos */
-
 .videos {
   margin-top: 1.25rem;
   padding: 0.75rem 1rem;
@@ -97,8 +90,6 @@
 .videos ul {
   margin: 0;
 }
-
-/* Media Queries */
 
 @media only screen and (max-width: 991px) {
   .toc ol {

@@ -1,11 +1,3 @@
-/**
- * Content for the Getting Started page.
- *
- * Each section may include a `videos` array. Add entries like
- *   { title: 'Uploading data', url: 'https://...' }
- * and a "Tutorial videos" block will appear in that section automatically.
- */
-
 export const ACCOUNT_URL = 'https://accounts.tacc.utexas.edu/';
 
 export const SECTIONS = [
