@@ -48,7 +48,7 @@ const Videos = ({ videos }) => {
   if (!videos?.length) return null;
   return (
     <div className={styles.videos}>
-      <h4>Tutorial videos</h4>
+      <h4>Tutorial Videos</h4>
       <ul>
         {videos.map(({ title, url }) => (
           <li key={url}>
@@ -85,21 +85,21 @@ const GettingStarted = () => {
       </p>
 
       <section className={styles.intro}>
-        <h2>About this guide</h2>
+        <h2>About This Guide</h2>
         <p>
           This guide describes how to use the LCCF portal to manage data, run
           applications, and monitor jobs on TACC resources. It follows the
           portal’s main navigation and covers the tasks users most commonly
           perform.
         </p>
-        <h3>Who this guide is for</h3>
+        <h3>Who This Guide Is For</h3>
         <p>
           Researchers, students, and project team members who use the LCCF
           portal to work with data and applications on TACC resources. The User
           Portal is meant to meet the needs of both advanced users with HPC
           programming experience and users with no supercomputing experience.
         </p>
-        <h3>How to use this guide</h3>
+        <h3>How to Use This Guide</h3>
         <p>
           New users should begin with <strong>Before You Begin</strong> and{' '}
           <strong>Quick Start</strong>. The remaining sections serve as
@@ -132,14 +132,14 @@ const GettingStarted = () => {
           Complete the following account and access steps before running
           applications or using project data.
         </p>
-        <h3>TACC account</h3>
+        <h3>TACC Account</h3>
         <p>
           Your TACC account is your key to TACC compute, data, tools and
           services including cloud, high-performance computing (HPC), and
           data-intensive resources. Accounts may be requested through the{' '}
           <ExternalLink href={ACCOUNT_URL}>TACC accounts page</ExternalLink>.
         </p>
-        <h3>Multi-factor authentication (MFA)</h3>
+        <h3>Multi-Factor Authentication (MFA)</h3>
         <p>
           MFA is required to authenticate to the LCCF Portal. After your account
           is approved, configure multi-factor authentication (MFA) through the{' '}
@@ -147,7 +147,7 @@ const GettingStarted = () => {
           Supported options include Duo, Google Authenticator, and other
           authenticator applications.
         </p>
-        <h3>Allocation and project access</h3>
+        <h3>Allocation and Project Access</h3>
         <p>
           An allocation provides access to computing time on a TACC system.
           Allocations may be requested through the{' '}
@@ -156,7 +156,7 @@ const GettingStarted = () => {
           </ExternalLink>{' '}
           or through the process established by your project.
         </p>
-        <Callout title="LCCF portal access">
+        <Callout title="LCCF Portal Access">
           A TACC account allows you to log in to the LCCF portal. Access to the
           LCCF portal tools and interactive capabilities requires an allocation
           with access to Horizon or Vista.
@@ -194,7 +194,7 @@ const GettingStarted = () => {
           </li>
           <li>Return to Data Files to preview or download the results.</li>
         </ol>
-        <Callout title="Recommended first step">
+        <Callout title="Recommended First Step">
           After signing in, review the Dashboard, which provides an overview of
           the resources, applications, storage, and job activity available to
           you.
@@ -211,7 +211,7 @@ const GettingStarted = () => {
           The Dashboard is the starting point for viewing the resources
           available to you in the portal.
         </p>
-        <h3>What the Dashboard shows</h3>
+        <h3>What the Dashboard Shows</h3>
         <ul>
           <li>Data Files and storage systems you can access</li>
           <li>Applications available to you</li>
@@ -246,10 +246,10 @@ const GettingStarted = () => {
           Data Files is the workspace for managing experiment, simulation, and
           analysis data.
         </p>
-        <h3>Data areas</h3>
+        <h3>Data Areas</h3>
         <SimpleTable headers={['Area', 'Description']} rows={DATA_AREAS} />
         <p>Some portals also include Public Data, which is read-only.</p>
-        <h3>Adding data and creating folders</h3>
+        <h3>Adding Data and Creating Folders</h3>
         <p>Select Add to access the following actions:</p>
         <ul>
           <li>New Folder</li>
@@ -257,13 +257,13 @@ const GettingStarted = () => {
           <li>File Upload</li>
           <li>Folder Upload</li>
         </ul>
-        <h3>Finding data</h3>
+        <h3>Finding Data</h3>
         <p>
           Use Search to locate a file or folder. Search results are indexed and
           sorted alphabetically, which can be more efficient than browsing a
           large directory.
         </p>
-        <h3>Managing files</h3>
+        <h3>Managing Files</h3>
         <p>Depending on your permissions, you may be able to:</p>
         <ul>
           <li>Rename a file</li>
@@ -273,11 +273,11 @@ const GettingStarted = () => {
           <li>Download a file</li>
           <li>Move a file to Trash</li>
         </ul>
-        <Callout title="Permissions note">
+        <Callout title="Permissions Note">
           Rename, move, and copy operations require write permission. Available
           actions may differ between My Data, My Projects, and Community Data.
         </Callout>
-        <h3>Suggested workflow</h3>
+        <h3>Suggested Workflow</h3>
         <ol>
           <li>Open Data Files from the portal navigation.</li>
           <li>Select the appropriate data area.</li>
@@ -297,7 +297,7 @@ const GettingStarted = () => {
           Applications provides access to tools that run on HPC resources using
           data stored in your Data Files workspace.
         </p>
-        <h3>Common uses</h3>
+        <h3>Common Uses</h3>
         <ul>
           <li>Simulations</li>
           <li>Data processing</li>
@@ -305,7 +305,7 @@ const GettingStarted = () => {
           <li>Visualization</li>
           <li>Project-specific workflows</li>
         </ul>
-        <h3>Application availability</h3>
+        <h3>Application Availability</h3>
         <p>
           Applications are configured for each portal according to project
           requirements. Users may select applications from the available library
@@ -316,7 +316,7 @@ const GettingStarted = () => {
           headers={['Application', 'Description']}
           rows={APPLICATION_EXAMPLES}
         />
-        <h3>Running an application</h3>
+        <h3>Running an Application</h3>
         <ol>
           <li>Select the application.</li>
           <li>Open its job input form.</li>
@@ -326,12 +326,12 @@ const GettingStarted = () => {
           <li>Submit the job.</li>
         </ol>
         <p>The fields on the job input form vary by application.</p>
-        <Callout title="Project guidance">
+        <Callout title="Project Guidance">
           Project PIs are responsible for providing documentation on efficient
           use of project applications on HPC resources and for managing the
           project’s output archive storage allocation.
         </Callout>
-        <Callout title="Requesting a new application">
+        <Callout title="Requesting a New Application">
           To request a new application, submit a ticket from your Dashboard. The
           project team will work with you to install the new workflow.
         </Callout>
@@ -380,7 +380,7 @@ const GettingStarted = () => {
           Job history provides job monitoring and notifications, including the
           path to output files and the ability to relaunch submissions.
         </p>
-        <h3>Available information and actions</h3>
+        <h3>Available Information and Actions</h3>
         <ul>
           <li>A list of previous jobs</li>
           <li>Job status and completion details</li>
@@ -402,7 +402,7 @@ const GettingStarted = () => {
           announced through TACC news, which you can subscribe to through the{' '}
           <ExternalLink href={ACCOUNT_URL}>TACC accounts portal</ExternalLink>.
         </p>
-        <h3>Information displayed</h3>
+        <h3>Information Displayed</h3>
         <ul>
           <li>Systems and services represented</li>
           <li>Queue and resource availability</li>
@@ -441,10 +441,10 @@ const GettingStarted = () => {
           The following table identifies a starting point for common issues.
         </p>
         <SimpleTable
-          headers={['Issue', 'Suggested first step']}
+          headers={['Issue', 'Suggested First Step']}
           rows={TROUBLESHOOTING}
         />
-        <h3>Requesting support</h3>
+        <h3>Requesting Support</h3>
         <p>When requesting help, please include:</p>
         <ul>
           <li>The portal name</li>

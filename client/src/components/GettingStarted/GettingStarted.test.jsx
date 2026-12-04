@@ -27,9 +27,9 @@ describe('GettingStarted', () => {
   it('should render the page header and introduction', () => {
     const { getByText } = renderGettingStarted();
     expect(getByText('Getting Started')).toBeDefined();
-    expect(getByText(/About this guide/)).toBeDefined();
-    expect(getByText(/Who this guide is for/)).toBeDefined();
-    expect(getByText(/How to use this guide/)).toBeDefined();
+    expect(getByText(/About This Guide/)).toBeDefined();
+    expect(getByText(/Who This Guide Is For/)).toBeDefined();
+    expect(getByText(/How to Use This Guide/)).toBeDefined();
   });
 
   it('should render a table of contents with a link for every section', () => {
