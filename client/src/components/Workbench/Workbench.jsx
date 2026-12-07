@@ -4,7 +4,6 @@ import { useDispatch, useSelector, shallowEqual } from 'react-redux';
 import { LoadingSpinner } from '_common';
 import { useSystems, useTapisToken } from 'hooks/datafiles';
 import Dashboard from '../Dashboard';
-import GettingStarted from '../GettingStarted';
 import TicketCreateModal from '../Tickets/TicketCreateModal';
 import ManageAccount from '../ManageAccount';
 import Allocations from '../Allocations';
@@ -106,10 +105,7 @@ function Workbench() {
             <Routes>
               <Route path={`${ROUTES.DASHBOARD}/*`} element={<Dashboard />} />
               {showGettingStarted && (
-                <Route
-                  path={`${ROUTES.GETTING_STARTED}`}
-                  element={<GettingStarted />}
-                />
+                <Route path={`${ROUTES.GETTING_STARTED}`} />
               )}
               {!hideManageAccount && (
                 <Route path={`${ROUTES.ACCOUNT}`} element={<ManageAccount />} />
