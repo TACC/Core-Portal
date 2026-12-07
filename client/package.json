@@ -69,7 +69,7 @@
     "test:watch": "TZ=America/Chicago vitest watch",
     "staging": "vite preview",
     "dev": "vite",
-    "create": "turbo gen package"
+    "add-package": "turbo gen package"
   },
   "browserslist": {
     "production": [
