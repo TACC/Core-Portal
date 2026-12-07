@@ -1,4 +1,5 @@
 export const DASHBOARD = '/dashboard';
+export const GETTING_STARTED = '/getting-started';
 export const TICKETS = '/tickets';
 export const DATA = '/data';
 export const SUBMISSIONS = '/data-submission';

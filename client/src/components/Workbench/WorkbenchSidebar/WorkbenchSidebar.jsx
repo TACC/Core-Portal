@@ -39,6 +39,11 @@ const WorkbenchSidebar = ({ disabled, showUIPatterns, loading }) => {
       label: 'Dashboard',
       iconName: 'dashboard',
     },
+    gettingStarted: {
+      to: path + ROUTES.GETTING_STARTED,
+      label: 'Getting Started',
+      iconName: 'document',
+    },
     data: {
       to: path + ROUTES.DATA,
       label: 'Data Files',

@@ -133,4 +133,85 @@ describe('workbench sidebar', () => {
       `/workbench/${path}`
     );
   });
+  describe('Getting Started', () => {
+    const withLayout = (sidebarLayout, extraConfig = {}) => ({
+      config: { sidebarLayout, ...extraConfig },
+    });
+
+    it('should not appear in the default layout', () => {
+      const { queryByText } = renderSideBar(
+        mockStore({ notifications }),
+        false
+      );
+      expect(queryByText('Getting Started')).toBeNull();
+    });
+
+    it('should appear in the position given by sidebarLayout', () => {
+      const { getAllByRole } = renderSideBar(
+        mockStore({ notifications }),
+        false,
+        withLayout([
+          { id: 'dashboard' },
+          { id: 'gettingStarted' },
+          { id: 'data' },
+        ])
+      );
+
+      const labels = getAllByRole('link').map((link) =>
+        link.textContent.trim()
+      );
+
+      expect(labels).toEqual(['Dashboard', 'Getting Started', 'Data Files']);
+    });
+
+    it('should link to the getting started route', () => {
+      const { getByText } = renderSideBar(
+        mockStore({ notifications }),
+        false,
+        withLayout([{ id: 'dashboard' }, { id: 'gettingStarted' }])
+      );
+      expect(getByText('Getting Started').closest('a')).toHaveAttribute(
+        'href',
+        '/workbench/getting-started'
+      );
+    });
+
+    it('should remain visible when other pages are hidden', () => {
+      const { getByText, queryByText } = renderSideBar(
+        mockStore({ notifications }),
+        false,
+        withLayout(
+          [{ id: 'dashboard' }, { id: 'gettingStarted' }, { id: 'data' }],
+          { hideDataFiles: true }
+        )
+      );
+      expect(getByText('Getting Started')).toBeDefined();
+      expect(queryByText('Data Files')).toBeNull();
+    });
+
+    it('should honor a label override from sidebarLayout', () => {
+      const { getByText, queryByText } = renderSideBar(
+        mockStore({ notifications }),
+        false,
+        withLayout([
+          { id: 'dashboard' },
+          { id: 'gettingStarted', label: 'Start Here' },
+        ])
+      );
+      expect(getByText('Start Here').closest('a')).toHaveAttribute(
+        'href',
+        '/workbench/getting-started'
+      );
+      expect(queryByText('Getting Started')).toBeNull();
+    });
+
+    it('should be omitted by a sidebarLayout that excludes it', () => {
+      const { queryByText } = renderSideBar(
+        mockStore({ notifications }),
+        false,
+        withLayout([{ id: 'dashboard' }, { id: 'data' }])
+      );
+      expect(queryByText('Getting Started')).toBeNull();
+    });
+  });
 });
