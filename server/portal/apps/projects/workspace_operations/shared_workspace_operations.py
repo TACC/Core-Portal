@@ -340,12 +340,8 @@ def list_projects(client, root_system_id=None):
     # use limit as -1 to allow search to corelate with
     # all projects available to the api user
     listing = []
-    for query in queries:
+    for query in community_data_queries + queries:
         listing += client.systems.getSystems(listType="ALL", search=query, select=fields, limit=-1)
-    community_listing = []
-    for query in community_data_queries:
-        community_listing += client.systems.getSystems(listType="ALL", search=query, select=fields, limit=-1)
-    listing = community_listing + listing
 
     serialized_listing = map(
         lambda prj: {
