@@ -287,7 +287,9 @@ class PublicationPublishView(BaseApiView):
                 False,
             )
 
-            publish_project.apply_async(kwargs={"project_id": project_id, "version": 1})
+            publish_project.apply_async(
+                kwargs={"project_id": project_id, "version": 1, "reviewer": request.user.username}
+            )
 
             # Create notification
             event_data = {
@@ -364,7 +366,9 @@ class PublicationVersionView(BaseApiView):
                 False,
             )
 
-            publish_project.apply_async(kwargs={"project_id": project_id, "version": version})
+            publish_project.apply_async(
+                kwargs={"project_id": project_id, "version": version, "reviewer": request.user.username}
+            )
 
             # Create notification
             event_data = {
