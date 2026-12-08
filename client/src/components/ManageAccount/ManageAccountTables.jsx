@@ -261,7 +261,8 @@ export const PasswordInformation = () => {
           entry.comment.toLowerCase().includes('password') &&
           entry.comment.toLowerCase().includes('change')
       )
-      .pop().timestamp;
+      .pop()?.timestamp;
+    if (!mostRecentChangeEvent) return undefined;
     const output = new Date(mostRecentChangeEvent).toLocaleDateString();
     return output;
   }, [history]);
