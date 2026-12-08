@@ -25,6 +25,24 @@ export const profileHandlerWithGoogleDrive = http.get(
   }
 );
 
+export const profileHandlerWithNoPasswordChange = http.get(
+  '/accounts/api/profile/data',
+  () => {
+    return HttpResponse.json({
+      ...profileJson,
+      history: [
+        {
+          status: 'New',
+          timestamp: '2015-06-08T19:35:25Z',
+          actor: 'mmunsterman',
+          comment:
+            'Automatic account creation for UT Federated ID authentication via the TACC User Portal',
+        },
+      ],
+    });
+  }
+);
+
 export const profileHandlerWithIntegrationError = http.get(
   '/accounts/api/profile/data',
   () => {
