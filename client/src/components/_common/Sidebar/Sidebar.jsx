@@ -13,26 +13,43 @@ const SidebarItem = ({
   children = null,
   disabled = false,
   hidden = false,
+  external = false,
 }) => {
+  const content = (
+    <div
+      className={`${disabled ? styles['disabled'] : ''} ${
+        styles['content']
+      } nav-content`}
+    >
+      {iconName && <Icon name={iconName} className={styles['icon']} />}
+      <span className={styles['text']}>{label}</span>
+      {children}
+    </div>
+  );
+
   return (
     <NavItem>
-      <RRNavLink
-        to={to}
-        aria-disabled={disabled}
-        className={({ isActive }) =>
-          `nav-link ${styles['link']} ${isActive ? styles['link--active'] : ''}`
-        }
-      >
-        <div
-          className={`${disabled ? styles['disabled'] : ''} ${
-            styles['content']
-          } nav-content`}
+      {external ? (
+        <a
+          href={to}
+          aria-disabled={disabled}
+          className={`nav-link ${styles['link']}`}
         >
-          {iconName && <Icon name={iconName} className={styles['icon']} />}
-          <span className={styles['text']}>{label}</span>
-          {children}
-        </div>
-      </RRNavLink>
+          {content}
+        </a>
+      ) : (
+        <RRNavLink
+          to={to}
+          aria-disabled={disabled}
+          className={({ isActive }) =>
+            `nav-link ${styles['link']} ${
+              isActive ? styles['link--active'] : ''
+            }`
+          }
+        >
+          {content}
+        </RRNavLink>
+      )}
     </NavItem>
   );
 };
@@ -44,6 +61,7 @@ SidebarItem.propTypes = {
   children: PropTypes.node,
   disabled: PropTypes.bool,
   hidden: PropTypes.bool,
+  external: PropTypes.bool,
 };
 
 /**
@@ -109,6 +127,7 @@ const Sidebar = ({
                 to={item.to}
                 iconName={item.iconName}
                 disabled={item.disabled}
+                external={item.external}
                 label={item.label}
                 key={item.label}
               >
