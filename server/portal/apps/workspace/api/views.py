@@ -85,6 +85,36 @@ def _get_app(app_id, app_version, user):
 
 @method_decorator(login_required, name="dispatch")
 class AppsView(BaseApiView):
+    def post(self, request, *args, **kwargs):
+        try:
+            definition = json.loads(request.body)
+        except (ValueError, UnicodeError):
+            return JsonResponse({"message": "Enter a valid application definition."}, status=400)
+
+        required = ("id", "version", "containerImage")
+        if not isinstance(definition, dict) or any(
+            not isinstance(definition.get(key), str) or not definition[key].strip() for key in required
+        ):
+            return JsonResponse({"message": "Application ID, version, and image are required."}, status=400)
+
+        # Use the same user and tenant as the My Apps listing.
+        optional = (
+            "description",
+            "runtime",
+            "runtimeVersion",
+            "runtimeOptions",
+            "jobType",
+            "maxJobs",
+            "maxJobsPerUser",
+            "locked",
+            "strictFileInputs",
+            "tags",
+            "jobAttributes",
+        )
+        payload = {key: definition[key] for key in (*required, *optional) if key in definition}
+        request.user.tapis_oauth.client.apps.createAppVersion(owner="${apiUserId}", **payload)
+        return JsonResponse({"id": definition["id"], "version": definition["version"]}, status=201)
+
     def get(self, request, *args, **kwargs):
         tapis = request.user.tapis_oauth.client
         app_id = request.GET.get("appId")

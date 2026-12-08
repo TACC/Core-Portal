@@ -4,6 +4,7 @@ import { useDispatch, useSelector, shallowEqual } from 'react-redux';
 import { LoadingSpinner, Section, SectionMessage } from '_common';
 import './AppLayout.global.css';
 import AppBrowser from '../AppBrowser/AppBrowser';
+import CreateApplication from '../CreateApplication';
 import { AppDetail, AppPlaceholder } from '../AppForm/AppForm';
 
 export const AppsLayout = () => {
@@ -80,6 +81,7 @@ const AppsRoutes = () => {
             header={<AppsHeader categoryDict={categoryDict} />}
             content={
               <>
+                <CreateApplication />
                 <AppsLayout />
                 {Object.keys(categoryDict).length ? (
                   <AppDetailRoute

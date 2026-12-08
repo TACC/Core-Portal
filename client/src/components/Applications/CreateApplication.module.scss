@@ -1,0 +1,9 @@
+.content {
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+}
+
+.content > :global(.modal-body) {
+  min-height: 0;
+  overflow-y: auto;
+}
