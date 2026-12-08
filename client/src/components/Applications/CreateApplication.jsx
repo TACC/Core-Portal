@@ -377,19 +377,22 @@ const CreateApplication = () => {
                     <h2 className="h5">Before you start</h2>
                     <ul>
                       <li>
-                        Sign in to the portal with an account authorized to
-                        create apps in its Tapis tenant.
+                        Have an application ID, a version (such as{' '}
+                        <code>1.0.0</code>), and the container image or executable
+                        archive location ready. The execution system must be
+                        able to access the image or archive.
                       </li>
                       <li>
-                        Have the image name and tag or archive location ready.
-                        The execution system must be able to access it.
-                      </li>
-                      <li>
-                        Confirm you can run jobs on the execution system and
-                        have any credentials or allocation it requires.
+                        Have the ID of an execution system where you can run
+                        jobs, along with any credentials or allocation it
+                        requires.
                       </li>
                     </ul>
-                    <a href="https://tapis.readthedocs.io/en/latest/technical/apps.html">
+                    <a
+                      href="https://tapis.readthedocs.io/en/latest/technical/apps.html"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
                       Tapis Applications documentation
                     </a>
                   </>

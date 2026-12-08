@@ -79,9 +79,9 @@ const AppsRoutes = () => {
             bodyClassName="has-loaded-applications"
             messageComponentName="APPLICATIONS"
             header={<AppsHeader categoryDict={categoryDict} />}
+            headerActions={<CreateApplication />}
             content={
               <>
-                <CreateApplication />
                 <AppsLayout />
                 {Object.keys(categoryDict).length ? (
                   <AppDetailRoute
