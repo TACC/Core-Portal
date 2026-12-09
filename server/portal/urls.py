@@ -99,14 +99,9 @@ urlpatterns = [
     ),
     path("workbench/", include("portal.apps.workbench.urls", namespace="workbench")),
     path("public-data/", include("portal.apps.public_data.urls", namespace="public")),
-    # sitemap (published datasets). Not at the conventional /sitemap.xml: Core-CMS
-    # already serves that path (its CMSSitemap), and nginx routes it to the CMS.
-    # Served from the same directory as the landing pages it lists, so it's valid
-    # under the sitemap protocol's same-path rule even without robots.txt. Reaches
-    # this app wherever /published-datasets is proxied here (local nginx.conf;
-    # a DPMP-specific location block on deployments). Must come before the
-    # published-datasets/ include, whose index_fallback catch-all would otherwise
-    # swallow it.
+    # Published-datasets sitemap. Not /sitemap.xml, which is Core-CMS's; beside the landing pages
+    # it lists, per the sitemap protocol's same-path rule. Before the published-datasets/ include,
+    # whose index_fallback would otherwise swallow it.
     path("published-datasets/sitemap.xml", SitemapView.as_view(), name="sitemap"),
     # Numbered sitemap files, listed by sitemap.xml's <sitemapindex> once there are more
     # publications than one sitemap file may hold (SitemapView's docstring).

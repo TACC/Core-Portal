@@ -28,6 +28,8 @@ from portal.apps.projects.workspace_operations.graph_operations import remove_tr
 from portal.apps.projects.workspace_operations.shared_workspace_operations import remove_user
 from portal.apps.publications.models import Publication, PublicationRequest
 from portal.apps.publications.utils import (
+    ARCHIVE_APP_CHECKSUM_MIN_VERSION,
+    archive_app_version_at_least,
     get_archive_croissant_path,
     get_archive_zip_path,
     get_publication_file_objs,
@@ -52,10 +54,6 @@ _SHA256_MANIFEST_PATH = "archive/{workspace_id}/manifest-sha256.txt"
 # path. GNU coreutils prefixes the line with "\\" when it had to escape a backslash/newline/CR in
 # the path.
 _SHA256_MANIFEST_LINE = re.compile(r"(\\?)([0-9a-fA-F]{64}) [ *](.+)")
-
-# checksumOnly (manifests only; no ZIP, no Ranch transfer) only exists from archive app 0.0.3. An
-# older app ignores the variable and re-runs the full archive, so it's refused below.
-_CHECKSUM_ONLY_MIN_APP_VERSION = (0, 0, 3)
 
 # From app version 0.0.4 the job also writes the header row of every published CSV/TSV file here,
 # one `<base64 path> <base64 header row>` line per file (paths as in the sha256 manifest), so the
@@ -640,18 +638,14 @@ def archive_publication_files(project_id: str, checksum_only: bool = False, hash
     reads it once more. `hash_archive` has no effect without `checksum_only`.
     """
 
-    if checksum_only:
-        app_version = settings.PORTAL_PUBLICATION_ARCHIVE_APP_VERSION or ""
-        try:
-            supported = tuple(int(part) for part in app_version.split(".")) >= _CHECKSUM_ONLY_MIN_APP_VERSION
-        except ValueError:
-            supported = False
-        if not supported:
-            raise ValueError(
-                f"Archive app version {app_version!r} doesn't support checksumOnly (needs "
-                f"{'.'.join(map(str, _CHECKSUM_ONLY_MIN_APP_VERSION))}+) and would re-run the full "
-                "archive and Ranch transfer instead."
-            )
+    # checksumOnly only exists from archive app 0.0.3. An older app ignores the variable and re-runs
+    # the full archive and Ranch transfer, so it's refused.
+    if checksum_only and not archive_app_version_at_least(ARCHIVE_APP_CHECKSUM_MIN_VERSION):
+        raise ValueError(
+            f"Archive app version {settings.PORTAL_PUBLICATION_ARCHIVE_APP_VERSION or ''!r} doesn't support "
+            f"checksumOnly (needs {'.'.join(map(str, ARCHIVE_APP_CHECKSUM_MIN_VERSION))}+) and would re-run "
+            "the full archive and Ranch transfer instead."
+        )
 
     client = service_account()
     published_root_system = settings.PORTAL_PROJECTS_PUBLISHED_ROOT_SYSTEM_NAME

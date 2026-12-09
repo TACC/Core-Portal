@@ -31,16 +31,9 @@ urlpatterns = [
         IndexView.as_view(),
         name="index",
     ),
-    # Always under the bare project id, whatever version the landing page is:
-    # nested under version 1's `index` path, and beside a republish's `...vN`
-    # path. Either way a file is in the same directory as the landing page that
-    # links to it, which Google Scholar requires of citation_pdf_url -- see
-    # PublicationFileDownloadView's docstring. Must come before the
-    # `index_fallback` catch-all below, which would otherwise swallow this
-    # pattern first. `path` is [\s\S]+, not .+: `.` never matches a newline,
-    # which is legal in a filename -- with .+, reverse() raised for a name with a newline
-    # inside it (failing the landing page's whole JSON-LD), and URLs for a name ending in one
-    # reversed fine but never resolved.
+    # Always under the bare project id, so a file is in the same directory as every version's
+    # landing page, as Google Scholar requires of citation_pdf_url. Before `index_fallback`, which
+    # would otherwise swallow it. `path` is [\s\S]+, not .+, since a filename may contain a newline.
     re_path(
         rf"^{published_prefix}\.(?P<project_id>{id_prefix}-[0-9]+)/files/(?P<path>[\s\S]+)$",
         PublicationFileDownloadView.as_view(),

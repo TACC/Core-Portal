@@ -2,6 +2,7 @@ import json
 import posixpath
 import re
 from copy import deepcopy
+from datetime import timedelta
 from html.parser import HTMLParser
 from pathlib import Path
 from unittest.mock import patch
@@ -3094,7 +3095,7 @@ def test_index_view_app_shell_has_no_robots_tag_unless_portal_opts_in(client, se
     """Only portals that set PORTAL_NOINDEX_APP_SHELL (DPMP) mark the app shell noindex."""
     settings.PORTAL_NOINDEX_APP_SHELL = False
 
-    assert ROBOTS_META.search(client.get("/published-datasets/").content.decode()) is None
+    assert ROBOTS_META.search(client.get("/public-data/").content.decode()) is None
 
 
 def test_index_view_landing_page_is_indexable_without_portal_opt_in(client, settings, publication):
@@ -3111,7 +3112,7 @@ def test_index_view_app_shell_keeps_default_head_unless_portal_opts_in(client, s
     """Portals that don't set PORTAL_NOINDEX_APP_SHELL keep their own site description and get no
     dataset-portal share-card tags on their app shell."""
     settings.PORTAL_NOINDEX_APP_SHELL = False
-    body = client.get("/published-datasets/").content.decode()
+    body = client.get("/public-data/").content.decode()
 
     assert SHARE_CARD_META.search(body) is None
     assert "Explore published research datasets" not in body
@@ -3119,9 +3120,9 @@ def test_index_view_app_shell_keeps_default_head_unless_portal_opts_in(client, s
 
 
 def test_index_view_app_shell_has_share_cards_when_portal_opts_in(client):
-    body = client.get("/published-datasets/").content.decode()
+    body = client.get("/public-data/").content.decode()
 
-    assert '<meta property="og:url" content="http://testserver/published-datasets/">' in body
+    assert '<meta property="og:url" content="http://testserver/public-data/">' in body
     assert "Explore published research datasets and computational tools on test." in body
 
 
@@ -3135,18 +3136,18 @@ def test_index_view_landing_page_has_share_cards_without_portal_opt_in(client, s
 
 
 def test_index_view_app_shell_canonical_url_drops_query_string(client):
-    body = client.get("/published-datasets/?utm_source=x&page=2").content.decode()
+    body = client.get("/public-data/?utm_source=x&page=2").content.decode()
 
-    assert '<link rel="canonical" href="http://testserver/published-datasets/">' in body
+    assert '<link rel="canonical" href="http://testserver/public-data/">' in body
     assert "utm_source" not in body
 
 
 def test_index_view_app_shell_keeps_default_canonical_unless_portal_opts_in(client, settings):
     """Portals that don't set PORTAL_NOINDEX_APP_SHELL keep the request's full path as the canonical URL."""
     settings.PORTAL_NOINDEX_APP_SHELL = False
-    body = client.get("/published-datasets/?utm_source=x&page=2").content.decode()
+    body = client.get("/public-data/?utm_source=x&page=2").content.decode()
 
-    assert '<link rel="canonical" href="/published-datasets/?utm_source=x&amp;page=2">' in body
+    assert '<link rel="canonical" href="/public-data/?utm_source=x&amp;page=2">' in body
 
 
 def test_index_view_landing_page_keeps_description_and_canonical_without_portal_opt_in(client, settings, publication):
@@ -3304,7 +3305,8 @@ def test_sitemap_view_lists_published_publications_in_order(client, settings):
 
     assert response.status_code == 200
     assert response["Content-Type"] == "application/xml"
-    assert body.count("<url>") == 2
+    # The catalog page, then the two published publications.
+    assert body.count("<url>") == 3
     first_index = body.index("test.project-1")
     second_index = body.index("test.project-2")
     assert first_index < second_index
@@ -3320,7 +3322,8 @@ def test_sitemap_view_lists_a_republishs_versioned_url(client, settings):
     body = client.get(reverse("sitemap")).content.decode()
 
     assert re.findall(r"<loc>(.*?)</loc>", body) == [
-        "http://testserver/published-datasets/test.project.published.test.project-1v2"
+        "http://testserver/published-datasets/",
+        "http://testserver/published-datasets/test.project.published.test.project-1v2",
     ]
 
 
@@ -3331,14 +3334,15 @@ def test_sitemap_view_omits_mid_publish_publications(client, settings):
 
     body = client.get(reverse("sitemap")).content.decode()
 
-    assert body.count("<url>") == 1
+    assert body.count("<url>") == 2  # the catalog page and test.project-1
     assert "test.project-1" in body
     assert "test.project-2" not in body
 
 
 def test_sitemap_view_is_well_formed_sitemap_protocol_xml(client, settings):
-    """Parse the body as XML (not substring checks): every <url> has an absolute, same-origin
-    <loc> matching the landing page's canonical URL and a W3C-date <lastmod>."""
+    """Parse the body as XML (not substring checks): the catalog page comes first, with no
+    <lastmod>, then every <url> has an absolute, same-origin <loc> matching the landing page's
+    canonical URL and a W3C-datetime <lastmod>."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     settings.PORTAL_PUBLICATION_DATACITE_URL_PREFIX = "https://data.example.org/published-datasets"
     pubs = [
@@ -3351,12 +3355,16 @@ def test_sitemap_view_is_well_formed_sitemap_protocol_xml(client, settings):
     ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
     root = ElementTree.fromstring(response.content)
     assert root.tag == f"{{{ns['sm']}}}urlset"
-    urls = root.findall("sm:url", ns)
+    catalog, *urls = root.findall("sm:url", ns)
+    assert catalog.findtext("sm:loc", namespaces=ns) == "https://data.example.org/published-datasets/"
+    assert [child.tag for child in catalog] == [f"{{{ns['sm']}}}loc"]
     assert len(urls) == len(pubs)
     for url, pub in zip(urls, pubs, strict=True):
         loc = url.findtext("sm:loc", namespaces=ns)
         assert loc == f"https://data.example.org{reverse('publications:index', kwargs={'project_id': pub.project_id})}"
-        assert url.findtext("sm:lastmod", namespaces=ns) == pub.last_updated.date().isoformat()
+        lastmod = url.findtext("sm:lastmod", namespaces=ns)
+        assert lastmod == pub.last_updated.isoformat(timespec="seconds")
+        assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00", lastmod)
         assert set(child.tag for child in url) == {f"{{{ns['sm']}}}loc", f"{{{ns['sm']}}}lastmod"}
 
 
@@ -3389,7 +3397,7 @@ def test_sitemap_view_omits_and_logs_publications_whose_metadata_fails(mock_logg
 
     body = client.get(reverse("sitemap")).content.decode()
 
-    assert body.count("<url>") == 1
+    assert body.count("<url>") == 2  # the catalog page and test.project-1
     assert "test.project-1" in body
     assert "test.project-2" not in body
     mock_logger.exception.assert_called_once()
@@ -3441,12 +3449,35 @@ def test_publication_without_license_is_indexable_and_in_sitemap(client, setting
     assert "test.project-2" in client.get(reverse("sitemap")).content.decode()
 
 
+def test_sitemap_view_lists_the_catalog_page_before_anything_is_published(client):
+    """So the sitemap is never empty (an empty <urlset> is invalid) on a portal with the catalog page."""
+    Publication.objects.create(project_id="test.project-1", value=valid_base_meta(), tree={}, is_indexable=False)
+
+    response = client.get(reverse("sitemap"))
+
+    assert response.status_code == 200
+    assert _sitemap_locs(response) == ["http://testserver/published-datasets/"]
+    assert client.get(reverse("sitemap_page", kwargs={"page": 1})).status_code == 404
+
+
 @pytest.mark.parametrize("url_name,kwargs", [("sitemap", {}), ("sitemap_page", {"page": 1})])
-def test_sitemap_view_404s_when_nothing_is_listed(client, url_name, kwargs):
-    """The protocol's schema requires at least one <url>, so there's no valid empty sitemap."""
+def test_sitemap_view_404s_when_nothing_is_listed(client, settings, url_name, kwargs):
+    """Without the catalog page (landing pages under /public-data/) and with nothing published, there's
+    no URL to list, and the protocol's schema has no valid empty sitemap."""
+    settings.PORTAL_PUBLICATION_DATACITE_URL_PREFIX = ""
     Publication.objects.create(project_id="test.project-1", value=valid_base_meta(), tree={}, is_indexable=False)
 
     assert client.get(reverse(url_name, kwargs=kwargs)).status_code == 404
+
+
+def test_sitemap_view_has_no_catalog_page_when_landing_pages_are_under_public_data(client, settings):
+    settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
+    settings.PORTAL_PUBLICATION_DATACITE_URL_PREFIX = ""
+    Publication.objects.create(project_id="test.project-1", value=valid_base_meta(), tree={})
+
+    assert _sitemap_locs(client.get(reverse("sitemap"))) == [
+        "http://testserver/public-data/test.project.published.test.project-1"
+    ]
 
 
 def test_sitemap_view_serves_cached_body_without_rebuilding(client, settings):
@@ -3517,7 +3548,7 @@ def test_sitemap_page_route_served_ahead_of_published_datasets_catch_all(client)
 
 def test_sitemap_view_at_the_limit_is_a_single_urlset(client, settings):
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
-    _create_publications(2)
+    _create_publications(1)  # plus the catalog page
 
     with patch("portal.apps.public_data.sitemap.SITEMAP_MAX_URLS", 2):
         response = client.get(reverse("sitemap"))
@@ -3529,7 +3560,7 @@ def test_sitemap_view_at_the_limit_is_a_single_urlset(client, settings):
 def test_sitemap_view_past_the_limit_serves_an_index_of_numbered_sitemaps(client, settings):
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     settings.PORTAL_PUBLICATION_DATACITE_URL_PREFIX = "https://data.example.org/published-datasets"
-    pubs = _create_publications(5)
+    pubs = _create_publications(5)  # plus the catalog page: 6 entries
 
     with patch("portal.apps.public_data.sitemap.SITEMAP_MAX_URLS", 2):
         index = client.get(reverse("sitemap"))
@@ -3540,9 +3571,10 @@ def test_sitemap_view_past_the_limit_serves_an_index_of_numbered_sitemaps(client
     assert ElementTree.fromstring(index.content).tag == f"{{{SITEMAP_NS['sm']}}}sitemapindex"
     assert _sitemap_locs(index) == [f"https://data.example.org/published-datasets/sitemap-{n}.xml" for n in (1, 2, 3)]
     assert all(page["Content-Type"] == "application/xml" for page in pages)
-    assert [len(_sitemap_locs(page)) for page in pages] == [2, 2, 1]
+    assert [len(_sitemap_locs(page)) for page in pages] == [2, 2, 2]
     landing_pages = [f"https://data.example.org{get_landing_page_path(pub.project_id, pub.version)}" for pub in pubs]
-    assert [loc for page in pages for loc in _sitemap_locs(page)] == landing_pages
+    expected = ["https://data.example.org/published-datasets/", *landing_pages]
+    assert [loc for page in pages for loc in _sitemap_locs(page)] == expected
 
 
 def test_sitemap_index_lastmod_is_each_files_newest_lastmod(client, settings):
@@ -3558,7 +3590,8 @@ def test_sitemap_index_lastmod_is_each_files_newest_lastmod(client, settings):
     lastmods = [
         element.findtext("sm:lastmod", namespaces=SITEMAP_NS) for element in root.findall("sm:sitemap", SITEMAP_NS)
     ]
-    assert lastmods == ["2024-03-01", "2023-12-31"]
+    # sitemap-1.xml holds the catalog page (no <lastmod>) and test.project-1; sitemap-2.xml the other two.
+    assert lastmods == ["2024-01-05T00:00:00+00:00", "2024-03-01T00:00:00+00:00"]
 
 
 def test_sitemap_index_escapes_xml_special_characters_in_loc(client, settings):
@@ -3602,7 +3635,7 @@ def test_sitemap_index_and_pages_share_one_cached_build(client, settings):
             page = client.get(reverse("sitemap_page", kwargs={"page": 2}))
 
     mock_get_citation_context.assert_not_called()
-    assert len(_sitemap_locs(page)) == 1
+    assert len(_sitemap_locs(page)) == 2
 
 
 def test_datacite_url_matches_landing_page_url_and_sitemap(client, settings):
@@ -3623,7 +3656,7 @@ def test_datacite_url_matches_landing_page_url_and_sitemap(client, settings):
 
     assert datacite_url.startswith("https://vanity.example.org/")
     assert datacite_url == landing_page_url
-    assert sitemap_locs == [datacite_url]
+    assert sitemap_locs == ["https://vanity.example.org/published-datasets/", datacite_url]
 
 
 # ---------------------------------------------------------------------------
@@ -3918,15 +3951,18 @@ def test_catalog_page_uses_configured_origin(client, settings):
     assert _catalog_links(body)[0][0].startswith("https://data.example.org/published-datasets/")
 
 
-def test_catalog_page_without_datasets_stays_noindex_app_shell(client):
+def test_catalog_page_without_datasets_is_still_indexable(client):
+    """The sitemap always lists the catalog page, so it's indexable before anything is published."""
     Publication.objects.create(project_id="test.project-1", value=valid_base_meta(), tree={}, is_published=False)
 
     response = client.get(CATALOG_PATH)
     body = response.content.decode()
 
-    assert "catalog_datasets" not in response.context
-    assert ROBOTS_META.findall(body) == ["noindex, follow"]
-    assert "<h1>Published datasets</h1>" not in body
+    assert response.context["catalog_datasets"] == []
+    assert ROBOTS_META.findall(body) == ["index, follow, max-image-preview:large"]
+    assert "<h1>Published datasets</h1>" in body
+    assert "No datasets have been published yet." in body
+    assert "test.project-1" not in body
 
 
 @pytest.mark.parametrize(
@@ -4055,3 +4091,51 @@ def test_get_schema_org_json_omits_coverage_without_usable_sample_metadata(rf, p
 )
 def test_get_iso_8601_coverage_rejects_non_iso_8601_text(text):
     assert _get_iso_8601_coverage(text) is None
+
+
+# ---------------------------------------------------------------------------
+# Sitemap: per-publication metadata cache
+# ---------------------------------------------------------------------------
+
+
+def test_sitemap_rebuild_only_builds_metadata_of_changed_publications(client, settings):
+    settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
+    pubs = _create_publications(2)
+    client.get(reverse("sitemap"))
+    # A later rebuild, once the entries' own cache has expired, after test.project-2 changed.
+    cache.delete("public_data:sitemap_entries:v2:http://testserver")
+    Publication.objects.filter(pk=pubs[1].pk).update(last_updated=pubs[1].last_updated + timedelta(minutes=1))
+
+    with patch(
+        "portal.apps.public_data.sitemap.get_citation_context", side_effect=get_citation_context
+    ) as mock_get_citation_context:
+        locs = _sitemap_locs(client.get(reverse("sitemap")))
+
+    assert [call.args[0].project_id for call in mock_get_citation_context.call_args_list] == ["test.project-2"]
+    assert len(locs) == 3
+
+
+@patch("portal.apps.public_data.sitemap.logger")
+def test_sitemap_logs_a_failing_publication_once_while_its_result_is_cached(mock_logger, client, settings):
+    settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
+    Publication.objects.create(project_id="test.project-1", value=valid_base_meta(description=""), tree={})
+
+    client.get(reverse("sitemap"))
+    cache.delete("public_data:sitemap_entries:v2:http://testserver")
+    body = client.get(reverse("sitemap")).content.decode()
+
+    assert "test.project-1" not in body
+    mock_logger.exception.assert_called_once()
+
+
+@patch("portal.apps.public_data.sitemap.cache")
+def test_sitemap_builds_metadata_uncached_when_cache_unavailable(mock_cache, client, settings):
+    settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
+    mock_cache.get_many.side_effect = ConnectionError("memcached down")
+    mock_cache.set_many.side_effect = ConnectionError("memcached down")
+    _create_publications(1)
+
+    response = client.get(reverse("sitemap"))
+
+    assert response.status_code == 200
+    assert b"test.project-1" in response.content

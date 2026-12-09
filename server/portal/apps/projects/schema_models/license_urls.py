@@ -10,19 +10,11 @@ this mapping.
 
 from django.conf import settings
 
-# The publication form's "license" field (the deployment's settings_forms.py,
-# kept in Core-Portal-Deployments, e.g. digitalrocks/camino/settings_forms.py,
-# not in this repo) is a fixed `select`, not free text, so its stored
-# value should always be one of these known labels. schema.org/Croissant and
-# DataCite's `rightsList` both expect a license URL (or, for schema.org, a
-# CreativeWork), not a bare label, so map known labels to their canonical
-# license-deed URL. These are the labels DPMP's settings_forms.py offers (or may); a
-# portal whose form offers others adds them with
-# PORTAL_PUBLICATION_LICENSE_URLS (and PORTAL_PUBLICATION_LICENSE_SPDX_IDS),
-# which extend/override these. A label with no entry in either is logged and
-# left out by callers (see public_data/schema_org.py's `_get_license` and
-# datacite_operations.py's `_get_rights_list`) rather than silently passed
-# through as non-conformant bare text.
+# License-deed URLs for the labels the publish form's license `select` offers on DPMP (its
+# settings_forms.py, in Core-Portal-Deployments). schema.org/Croissant and DataCite want a URL, not
+# a label. Other portals add labels with PORTAL_PUBLICATION_LICENSE_URLS (and _SPDX_IDS); a label
+# with no URL is logged and left out (schema_org.py's _get_license, datacite_operations.py's
+# _get_rights_list).
 LICENSE_URLS = {
     "ODC-BY 1.0": "https://opendatacommons.org/licenses/by/1-0/",
     "CC BY 4.0": "https://creativecommons.org/licenses/by/4.0/",

@@ -255,14 +255,8 @@ def get_datacite_json(pub_graph: nx.DiGraph, project_id: str, version: int | Non
             creator["givenName"] = first_name
         if last_name:
             creator["familyName"] = last_name
-        # Every creator is affiliated with the publication-level `institution`
-        # (also the HostingInstitution contributor below); an author's own
-        # `institution`, if any, is ignored. DataCite requires
-        # `name` on every affiliation, and allows only strings (no null) for it
-        # and for schemeUri/affiliationIdentifier/affiliationIdentifierScheme. So
-        # `affiliation` is left out entirely when the publication has no
-        # institution, rather than sent as [{"name": null}]. The identifier
-        # fields are always left out: nothing supplies them yet.
+        # Every creator gets the publication-level `institution` (also the HostingInstitution
+        # contributor below). Left out when there's none: DataCite rejects a null affiliation name.
         if institution:
             creator["affiliation"] = [{"name": institution}]
 
@@ -329,13 +323,7 @@ def get_datacite_json(pub_graph: nx.DiGraph, project_id: str, version: int | Non
     if version is not None:
         datacite_json["version"] = str(version)
 
-    # DataCite requires `url` to be the DOI's resolvable landing page -- once
-    # minted, it's what doi.org redirects to, so a wrong value registers a
-    # supposedly-permanent DOI that 404s. When PORTAL_PUBLICATION_DATACITE_URL_PREFIX
-    # is an absolute URL, it's that prefix plus the version's published system
-    # id (`<prefix>/<system prefix>.<project id>[vN]`), which for DPMP is the
-    # landing page's canonical URL. Otherwise it's VANITY_BASE_URL plus the
-    # landing page's path. See get_datacite_url.
+    # Where doi.org redirects: the version's landing page (get_datacite_url).
     datacite_json["url"] = get_datacite_url(project_id, version)
     datacite_json["prefix"] = settings.PORTAL_PUBLICATION_DATACITE_SHOULDER
     # Sent on every create and update (see DATACITE_SCHEMA_VERSION).

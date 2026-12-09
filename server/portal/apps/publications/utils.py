@@ -7,6 +7,25 @@ from urllib.parse import urlsplit
 from django.conf import settings
 from django.urls import reverse
 
+# The first archive app (PORTAL_PUBLICATION_ARCHIVE_APP_ID) version that writes the sha256 manifests the
+# landing page's Croissant checksums come from, and that supports checksumOnly.
+ARCHIVE_APP_CHECKSUM_MIN_VERSION = (0, 0, 3)
+
+# The first archive app version that also writes the CSV/TSV header manifest the Croissant `recordSet`
+# is built from (manifest-columns.txt).
+ARCHIVE_APP_COLUMNS_MIN_VERSION = (0, 0, 4)
+
+
+def archive_app_version_at_least(minimum):
+    """Whether PORTAL_PUBLICATION_ARCHIVE_APP_VERSION is `minimum` (a tuple of ints) or later. False
+    when it's unset or isn't a dotted version of integers."""
+
+    try:
+        version = tuple(int(part) for part in (settings.PORTAL_PUBLICATION_ARCHIVE_APP_VERSION or "").split("."))
+    except ValueError:
+        return False
+    return version >= minimum
+
 
 def get_publisher_name():
     """PORTAL_PUBLICATION_PUBLISHER, trimmed, or None when it's unset or blank. settings.py

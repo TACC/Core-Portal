@@ -61,24 +61,17 @@
   {% endif %}
 {% endblock %}
 {% comment %}
-  The blocks below render inside <title> and meta `content` attributes, so each is kept on one line:
-  any newline or indentation inside the block would end up in the value itself.
-  robots: max-image-preview:large lets Search show this page's cover image (og:image below) at full
-  preview size in results, instead of the small default thumbnail Google otherwise caps unannotated
-  pages to -- harmless to request even for a publication with no cover image. A withdrawn or
-  mid-publish publication (IndexView's `noindex_publication`) is always noindex, whether or not
-  the portal opts its app shell into noindex (base.html).
-  title, og_title and og_site_name: a landing page names the publisher (PORTAL_PUBLICATION_PUBLISHER,
-  IndexView's `publisher`), the name the dataset is published under, rather than the portal namespace.
-  The published-datasets catalog page (IndexView's `catalog_datasets`, set only when there are datasets
-  to list) is indexable too, and names the publisher the same way.
+  These blocks render inside <title> and meta `content` attributes, so each stays on one line.
+  robots: max-image-preview:large lets Search show the cover image at full size. A withdrawn or mid-publish
+  publication (`noindex_publication`) is always noindex. Landing pages and the catalog page (`catalog_page`)
+  name the publisher rather than the portal namespace.
 {% endcomment %}
-{% block robots %}{% if citation_context or catalog_datasets %}<meta name="robots" content="index, follow, max-image-preview:large">{% elif noindex_publication %}<meta name="robots" content="noindex, follow">{% else %}{{ block.super }}{% endif %}{% endblock %}
-{% block title %}{% if citation_context.entities.0.title %}{{ citation_context.entities.0.title }} | {{ publisher|default:settings.PORTAL_NAMESPACE }}{% elif catalog_datasets %}Published datasets | {{ publisher|default:settings.PORTAL_NAMESPACE }}{% else %}Workbench{% endif %}{% endblock %}
-{% block meta_description %}{% if citation_context.entities.0.description %}{{ citation_context.entities.0.description|truncatechars:160 }}{% elif catalog_datasets %}Browse the research datasets published by {{ publisher|default:settings.PORTAL_NAMESPACE }}.{% else %}{{ block.super }}{% endif %}{% endblock %}
-{% block og_title %}{% if citation_context.entities.0.title %}{{ citation_context.entities.0.title }} | {{ publisher|default:settings.PORTAL_NAMESPACE }}{% elif catalog_datasets %}Published datasets | {{ publisher|default:settings.PORTAL_NAMESPACE }}{% else %}{{ block.super }}{% endif %}{% endblock %}
-{% block og_site_name %}{% if citation_context or catalog_datasets %}{{ publisher|default:settings.PORTAL_NAMESPACE }}{% else %}{{ block.super }}{% endif %}{% endblock %}
-{% block og_description %}{% if citation_context.entities.0.description %}{{ citation_context.entities.0.description|truncatechars:160 }}{% elif catalog_datasets %}Browse the research datasets published by {{ publisher|default:settings.PORTAL_NAMESPACE }}.{% else %}{{ block.super }}{% endif %}{% endblock %}
+{% block robots %}{% if citation_context or catalog_page %}<meta name="robots" content="index, follow, max-image-preview:large">{% elif noindex_publication %}<meta name="robots" content="noindex, follow">{% else %}{{ block.super }}{% endif %}{% endblock %}
+{% block title %}{% if citation_context.entities.0.title %}{{ citation_context.entities.0.title }} | {{ publisher|default:settings.PORTAL_NAMESPACE }}{% elif catalog_page %}Published datasets | {{ publisher|default:settings.PORTAL_NAMESPACE }}{% else %}Workbench{% endif %}{% endblock %}
+{% block meta_description %}{% if citation_context.entities.0.description %}{{ citation_context.entities.0.description|truncatechars:160 }}{% elif catalog_page %}Browse the research datasets published by {{ publisher|default:settings.PORTAL_NAMESPACE }}.{% else %}{{ block.super }}{% endif %}{% endblock %}
+{% block og_title %}{% if citation_context.entities.0.title %}{{ citation_context.entities.0.title }} | {{ publisher|default:settings.PORTAL_NAMESPACE }}{% elif catalog_page %}Published datasets | {{ publisher|default:settings.PORTAL_NAMESPACE }}{% else %}{{ block.super }}{% endif %}{% endblock %}
+{% block og_site_name %}{% if citation_context or catalog_page %}{{ publisher|default:settings.PORTAL_NAMESPACE }}{% else %}{{ block.super }}{% endif %}{% endblock %}
+{% block og_description %}{% if citation_context.entities.0.description %}{{ citation_context.entities.0.description|truncatechars:160 }}{% elif catalog_page %}Browse the research datasets published by {{ publisher|default:settings.PORTAL_NAMESPACE }}.{% else %}{{ block.super }}{% endif %}{% endblock %}
 {% block og_image %}
   {% if citation_context.cover_image_url %}
     <meta property="og:image" content="{{ citation_context.cover_image_url }}">
@@ -89,9 +82,8 @@
 {% block content %}
   <div id="react-root">
     {% comment %}
-      A published dataset's summary, rendered on the server for crawlers that don't run JavaScript (Google Scholar
-      wants the abstract in the page itself) and so the structured data above matches visible content. The client
-      app's createRoot replaces it on mount.
+      The dataset's summary, for crawlers that don't run JavaScript (Scholar wants the abstract on the page) and so
+      the structured data matches visible content. The client app replaces it on mount.
     {% endcomment %}
     {% for entity in citation_context.entities %}
       <article>
@@ -104,17 +96,21 @@
       </article>
     {% endfor %}
     {% comment %}
-      The catalog page's list of every published dataset, so crawlers that don't run JavaScript can follow
-      it to each landing page. Replaced by the client app's own browse view on mount, like the summary above.
+      The catalog page's list of every published dataset, for crawlers that don't run JavaScript. Replaced by
+      the client app's own browse view on mount, like the summary above.
     {% endcomment %}
-    {% if catalog_datasets %}
+    {% if catalog_page %}
       <section>
         <h1>Published datasets</h1>
-        <ul>
-          {% for dataset in catalog_datasets %}
-            <li><a href="{{ dataset.url }}">{{ dataset.title }}</a></li>
-          {% endfor %}
-        </ul>
+        {% if catalog_datasets %}
+          <ul>
+            {% for dataset in catalog_datasets %}
+              <li><a href="{{ dataset.url }}">{{ dataset.title }}</a></li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p>No datasets have been published yet.</p>
+        {% endif %}
       </section>
     {% endif %}
   </div>
