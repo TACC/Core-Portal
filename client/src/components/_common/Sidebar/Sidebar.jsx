@@ -30,8 +30,11 @@ const SidebarItem = ({
   return (
     <NavItem>
       {external ? (
+        // A page outside the React app
         <a
           href={to}
+          target="_blank"
+          rel="noopener noreferrer"
           aria-disabled={disabled}
           className={`nav-link ${styles['link']}`}
         >
