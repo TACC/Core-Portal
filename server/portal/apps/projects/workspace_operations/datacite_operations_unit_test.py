@@ -551,11 +551,32 @@ def test_get_datacite_json_rights_list_logs_and_omits_unmapped_label(caplog):
     DATACITE_USER="datacite-user",
     DATACITE_PASS="datacite-pass",
     PORTAL_PUBLICATION_DATACITE_SHOULDER="10.1234",
-    PORTAL_PUBLICATION_LICENSE_URLS={"CC BY 4.0": "https://creativecommons.org/licenses/by/4.0/"},
-    PORTAL_PUBLICATION_LICENSE_SPDX_IDS={"CC BY 4.0": "CC-BY-4.0"},
+    PORTAL_PUBLICATION_LICENSE_URLS={"CC BY-SA 4.0": "https://creativecommons.org/licenses/by-sa/4.0/"},
+    PORTAL_PUBLICATION_LICENSE_SPDX_IDS={"CC BY-SA 4.0": "CC-BY-SA-4.0"},
 )
 @pytest.mark.django_db
 def test_get_datacite_json_rights_list_resolves_label_from_settings():
+    base_meta = minimal_base_meta(license="CC BY-SA 4.0")
+    result = get_datacite_json(make_pub_graph(base_meta), "test.project-1")
+    assert result["rightsList"] == [
+        {
+            "rights": "CC BY-SA 4.0",
+            "rightsUri": "https://creativecommons.org/licenses/by-sa/4.0/",
+            "rightsIdentifier": "CC-BY-SA-4.0",
+            "rightsIdentifierScheme": "SPDX",
+            "schemeUri": "https://spdx.org/licenses/",
+        }
+    ]
+
+
+@override_settings(
+    DATACITE_URL="https://api.test.datacite.org",
+    DATACITE_USER="datacite-user",
+    DATACITE_PASS="datacite-pass",
+    PORTAL_PUBLICATION_DATACITE_SHOULDER="10.1234",
+)
+@pytest.mark.django_db
+def test_get_datacite_json_rights_list_resolves_built_in_cc_by():
     base_meta = minimal_base_meta(license="CC BY 4.0")
     result = get_datacite_json(make_pub_graph(base_meta), "test.project-1")
     assert result["rightsList"] == [

@@ -16,7 +16,7 @@ from django.conf import settings
 # value should always be one of these known labels. schema.org/Croissant and
 # DataCite's `rightsList` both expect a license URL (or, for schema.org, a
 # CreativeWork), not a bare label, so map known labels to their canonical
-# license-deed URL. These are the labels DPMP's settings_forms.py offers; a
+# license-deed URL. These are the labels DPMP's settings_forms.py offers (or may); a
 # portal whose form offers others adds them with
 # PORTAL_PUBLICATION_LICENSE_URLS (and PORTAL_PUBLICATION_LICENSE_SPDX_IDS),
 # which extend/override these. A label with no entry in either is logged and
@@ -25,6 +25,7 @@ from django.conf import settings
 # through as non-conformant bare text.
 LICENSE_URLS = {
     "ODC-BY 1.0": "https://opendatacommons.org/licenses/by/1-0/",
+    "CC BY 4.0": "https://creativecommons.org/licenses/by/4.0/",
 }
 
 # SPDX License List identifiers (https://spdx.org/licenses/) for the same
@@ -32,6 +33,7 @@ LICENSE_URLS = {
 # "SPDX"). Optional: a label with no entry here is just sent without one.
 LICENSE_SPDX_IDS = {
     "ODC-BY 1.0": "ODC-By-1.0",
+    "CC BY 4.0": "CC-BY-4.0",
 }
 
 SPDX_SCHEME_URI = "https://spdx.org/licenses/"
