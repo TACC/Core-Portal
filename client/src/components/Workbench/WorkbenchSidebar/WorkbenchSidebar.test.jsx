@@ -172,7 +172,7 @@ describe('workbench sidebar', () => {
       );
       expect(getByText('Getting Started').closest('a')).toHaveAttribute(
         'href',
-        '/workbench/getting-started'
+        '/getting-started'
       );
     });
 
@@ -200,7 +200,7 @@ describe('workbench sidebar', () => {
       );
       expect(getByText('Start Here').closest('a')).toHaveAttribute(
         'href',
-        '/workbench/getting-started'
+        '/getting-started'
       );
       expect(queryByText('Getting Started')).toBeNull();
     });
