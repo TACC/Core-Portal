@@ -322,6 +322,15 @@ We use a modifed version of [GitFlow](https://datasift.github.io/gitflow/Introdu
   - `test/` for test case updates
   - or other "types" from [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/#summary)
 
+#### Adding a Client Component Package
+
+This repo includes a Turbo generator for adding new workspace packages under the `client` directory.
+To create a new component package, run:
+```
+pnpm add-package 
+```
+and follow the prompts. The new package will be created under `/client/packages/<package name>`. The generated README includes instructions for installing the package and running tests.
+
 #### Testing Core Styles Changes Locally
 
 1. Clone [Core Styles] (if you haven't already).
