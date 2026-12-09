@@ -299,7 +299,8 @@ def list_projects(client, root_system_id=None):
     """
 
     fields = "id,host,description,notes,updated,owner,rootDir"
-    query = f"(id.like.{settings.PORTAL_PROJECTS_SYSTEM_PREFIX}.*)"
+    id_query = f"(id.like.{settings.PORTAL_PROJECTS_SYSTEM_PREFIX}.*)"
+    root_dir = ""
 
     if root_system_id:
         root_system = next(
@@ -307,7 +308,7 @@ def list_projects(client, root_system_id=None):
         )
         if root_system:
             if root_system.get("rootDir"):
-                query += f"~(rootDir.like.{root_system['rootDir']}*)"
+                root_dir = root_system["rootDir"]
             is_review_system = root_system.get("reviewProject", False)
             is_publication_system = root_system.get("publicationProject", False)
         else:
@@ -322,20 +323,25 @@ def list_projects(client, root_system_id=None):
     )
 
     if community_system and not is_review_system and not is_publication_system:
-        community_data_query = (
-            f"(id.like.{settings.PORTAL_PROJECTS_SYSTEM_PREFIX}.*)~(rootDir.like.{community_system['homeDir']}*)"
-        )
+        home_dir = community_system["homeDir"]
+        community_data_queries = [
+            f"{id_query}~(rootDir.like.{path}*)"
+            for path in dict.fromkeys((home_dir, home_dir.replace("/corral/", "/corral-repl/", 1)))
+        ]
     else:
-        community_data_query = None
+        community_data_queries = []
+
+    # TODO: remove the /corral-repl variant once all systems are migrated to /corral
+    queries = [
+        f"{id_query}~(rootDir.like.{path}*)" if path else id_query
+        for path in dict.fromkeys((root_dir, root_dir.replace("/corral/", "/corral-repl/", 1)))
+    ]
 
     # use limit as -1 to allow search to corelate with
     # all projects available to the api user
-    listing = client.systems.getSystems(listType="ALL", search=query, select=fields, limit=-1)
-    if community_data_query:
-        community_listing = client.systems.getSystems(
-            listType="ALL", search=community_data_query, select=fields, limit=-1
-        )
-        listing = community_listing + listing
+    listing = []
+    for query in community_data_queries + queries:
+        listing += client.systems.getSystems(listType="ALL", search=query, select=fields, limit=-1)
 
     serialized_listing = map(
         lambda prj: {
