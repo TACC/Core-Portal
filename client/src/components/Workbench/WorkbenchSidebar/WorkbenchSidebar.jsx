@@ -39,6 +39,12 @@ const WorkbenchSidebar = ({ disabled, showUIPatterns, loading }) => {
       label: 'Dashboard',
       iconName: 'dashboard',
     },
+    gettingStarted: {
+      to: ROUTES.GETTING_STARTED, //served by CMS
+      external: true,
+      label: 'Getting Started',
+      iconName: 'document',
+    },
     data: {
       to: path + ROUTES.DATA,
       label: 'Data Files',
