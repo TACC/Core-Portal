@@ -212,11 +212,11 @@ function JobsView({
           />
           <Button
             attr="button"
-            type="secondary"
-            size="small"
+            className="wb-link"
+            type="link"
             onClick={() => setIsInfoModalOpen(true)}
           >
-            ⓘ
+            Search Tips
           </Button>
         </div>
       )}
