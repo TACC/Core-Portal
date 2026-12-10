@@ -2,20 +2,26 @@ import React from 'react';
 import { Provider } from 'react-redux';
 import { render, waitFor } from '@testing-library/react';
 import configureStore from 'redux-mock-store';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import {
+  MemoryRouter,
+  Route,
+  Routes,
+  useLocation,
+  useNavigationType,
+} from 'react-router-dom';
+import { vi } from 'vitest';
+import { useWorkbenchConfig } from '@tacc/core-hooks';
 import SystemStatus from './SystemStatus';
 
 import fetchMock from 'fetch-mock';
 
+vi.mock('@tacc/core-hooks', async (importOriginal) => ({
+  ...(await importOriginal()),
+  useWorkbenchConfig: vi.fn(),
+}));
+
 const mockStore = configureStore();
 const list = [
-  {
-    display_name: 'Frontera',
-    hostname: 'frontera.tacc.utexas.edu',
-    is_operational: true,
-    jobs: { running: 1, queued: 2 },
-    load_percentage: 100,
-  },
   {
     display_name: 'Lonestar',
     hostname: 'lonestar.tacc.utexas.edu',
@@ -58,7 +64,7 @@ describe('System Status Page Layout', () => {
     });
 
     fetchMock.mock(
-      'http://localhost:3000/api/system-monitor/frontera.tacc.utexas.edu',
+      'http://localhost:3000/api/system-monitor/lonestar.tacc.utexas.edu',
       {
         status: 200,
         body: queues,
@@ -68,7 +74,7 @@ describe('System Status Page Layout', () => {
     const { getByText } = render(
       <Provider store={store}>
         <MemoryRouter
-          initialEntries={['/workbench/system-status/frontera.tacc.utexas.edu']}
+          initialEntries={['/workbench/system-status/lonestar.tacc.utexas.edu']}
         >
           <Routes>
             <Route
@@ -81,7 +87,7 @@ describe('System Status Page Layout', () => {
     );
 
     await waitFor(() => {
-      expect(getByText('System Status / Frontera'));
+      expect(getByText('System Status / Lonestar'));
       expect(getByText('development')).toBeDefined();
     });
 
@@ -94,7 +100,7 @@ describe('System Status Page Layout', () => {
     });
 
     fetchMock.mock(
-      'http://localhost:3000/api/system-monitor/frontera.tacc.utexas.edu',
+      'http://localhost:3000/api/system-monitor/lonestar.tacc.utexas.edu',
       {
         status: 200,
         body: [],
@@ -104,7 +110,7 @@ describe('System Status Page Layout', () => {
     const { getByText } = render(
       <Provider store={store}>
         <MemoryRouter
-          initialEntries={['/workbench/system-status/frontera.tacc.utexas.edu']}
+          initialEntries={['/workbench/system-status/lonestar.tacc.utexas.edu']}
         >
           <Routes>
             <Route
@@ -123,5 +129,89 @@ describe('System Status Page Layout', () => {
     });
 
     fetchMock.restore();
+  });
+});
+
+const LocationDisplay = () => {
+  const { pathname } = useLocation();
+  const navigationType = useNavigationType();
+  return (
+    <>
+      <div data-testid="pathname">{pathname}</div>
+      <div data-testid="navigation-type">{navigationType}</div>
+    </>
+  );
+};
+
+const renderAtRoot = ({ defaultSystem, systemList = list } = {}) => {
+  useWorkbenchConfig.mockReturnValue({
+    data: { config: { defaultSystem } },
+  });
+  const store = mockStore({
+    systemMonitor: { list: systemList, loading: false, error: false },
+  });
+
+  return render(
+    <Provider store={store}>
+      <MemoryRouter initialEntries={['/workbench/system-status']}>
+        <Routes>
+          <Route path="/workbench/system-status/*" element={<SystemStatus />} />
+        </Routes>
+        <LocationDisplay />
+      </MemoryRouter>
+    </Provider>
+  );
+};
+
+describe('System Status default system redirect', () => {
+  let warn;
+
+  beforeEach(() => {
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    fetchMock.mock('begin:http://localhost:3000/api/system-monitor/', {
+      status: 200,
+      body: queues,
+    });
+  });
+
+  afterEach(() => {
+    warn.mockRestore();
+    fetchMock.restore();
+  });
+
+  const expectSystem = async (view, name, hostname) => {
+    await waitFor(() => {
+      expect(view.getByTestId('pathname').textContent).toBe(
+        `/workbench/system-status/${hostname}`
+      );
+      expect(view.getByText(`System Status / ${name}`)).toBeDefined();
+    });
+  };
+
+  it('redirects to the configured default system', async () => {
+    const view = renderAtRoot({ defaultSystem: 'Stampede' });
+
+    await expectSystem(view, 'Stampede', 'stampede.tacc.utexas.edu');
+    expect(view.getByTestId('navigation-type').textContent).toBe('REPLACE');
+    expect(warn).not.toHaveBeenCalledWith(
+      expect.stringContaining('defaultSystem')
+    );
+  });
+
+  it('uses the first system when no default is configured', async () => {
+    const view = renderAtRoot();
+
+    await expectSystem(view, 'Lonestar', 'lonestar.tacc.utexas.edu');
+    expect(warn).not.toHaveBeenCalledWith(
+      expect.stringContaining('defaultSystem')
+    );
+  });
+
+  it('does not redirect while the system list is empty', () => {
+    const view = renderAtRoot({ defaultSystem: 'Stampede', systemList: [] });
+
+    expect(view.getByTestId('pathname').textContent).toBe(
+      '/workbench/system-status'
+    );
   });
 });
