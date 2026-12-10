@@ -9,7 +9,6 @@ import {
   Message,
   SectionMessage,
   Section,
-  Button,
 } from '_common';
 import { formatDateTime } from 'utils/timeFormat';
 import { getOutputPath } from 'utils/jobsUtil';
@@ -209,15 +208,8 @@ function JobsView({
             infiniteScroll
             forbidWhitespace
             disabled={isJobLoading || isNotificationLoading}
+            onSearchTipsClick={() => setIsInfoModalOpen(true)}
           />
-          <Button
-            attr="button"
-            type="secondary"
-            size="small"
-            onClick={() => setIsInfoModalOpen(true)}
-          >
-            ⓘ
-          </Button>
         </div>
       )}
 
