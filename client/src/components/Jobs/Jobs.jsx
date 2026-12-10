@@ -209,15 +209,8 @@ function JobsView({
             infiniteScroll
             forbidWhitespace
             disabled={isJobLoading || isNotificationLoading}
+            onSearchTipsClick={() => setIsInfoModalOpen(true)}
           />
-          <Button
-            attr="button"
-            className="wb-link"
-            type="link"
-            onClick={() => setIsInfoModalOpen(true)}
-          >
-            Search Tips
-          </Button>
         </div>
       )}
 
