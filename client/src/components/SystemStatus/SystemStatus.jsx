@@ -93,7 +93,7 @@ const DefaultSystemRedirect = () => {
     const displaySystem =
       systemList.find((sys) => sys.display_name === defaultSystem) ??
       systemList[0];
-    navigate(`/workbench/system-status/${displaySystem.hostname}`);
+    navigate(`${root}/${displaySystem.hostname}`, { replace: true });
   }, [systemList]);
   return <></>;
 };
