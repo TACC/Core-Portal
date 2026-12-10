@@ -271,6 +271,7 @@ _WORKBENCH_SETTINGS = {
     "uploadModalMaxSizeLabel": "2GB",
     "uploadModalMaxSizeValue": 2147483648,
     "sidebarLayout": [],
+    "defaultSystem": "",
 }
 
 _PORTAL_ELEVATED_ROLES = {

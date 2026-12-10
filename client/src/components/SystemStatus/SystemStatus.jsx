@@ -13,6 +13,7 @@ import * as ROUTES from '../../constants/routes';
 import { Sidebar, SectionMessage } from '_common';
 import Sysmon from '../SystemMonitor';
 import { SystemStatusQueueTable } from './SystemStatusQueueTable/SystemStatusQueueTable';
+import { useWorkbenchConfig } from '@tacc/core-hooks';
 
 import './SystemStatus.global.css';
 import styles from './SystemStatus.module.scss';
@@ -78,15 +79,21 @@ const SystemStatusLayout = ({ hostname }) => {
 };
 
 const DefaultSystemRedirect = () => {
+  const {
+    data: {
+      config: { defaultSystem },
+    },
+  } = useWorkbenchConfig();
+
   const systemList = useSelector((state) => state.systemMonitor.list);
 
   const navigate = useNavigate();
   useEffect(() => {
     if (systemList.length === 0) return;
-    const defaultSystem =
-      systemList.find((sys) => sys.display_name === 'Frontera') ??
+    const displaySystem =
+      systemList.find((sys) => sys.display_name === defaultSystem) ??
       systemList[0];
-    navigate(`/workbench/system-status/${defaultSystem.hostname}`);
+    navigate(`/workbench/system-status/${displaySystem.hostname}`);
   }, [systemList]);
   return <></>;
 };
