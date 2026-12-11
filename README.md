@@ -364,7 +364,7 @@ The deployment also needs to:
 - Set `_PORTAL_PUBLICATION_ARCHIVE_APP_VERSION` to 0.0.3 or later, or no file gets a checksum and no landing page claims Croissant conformance. From 0.0.4 the archive job also records each CSV/TSV file's header row, which gives it a Croissant `recordSet`.
 - Optionally, let crawlers cache the sitemap, `croissant.json` and cover images by mounting a `cache-map.http.conf` over Camino's (DPMP's is in [Core Portal Deployments]). Never make a landing page or the catalog cacheable: they show the signed-in user.
 
-`manage.py check` (also run by `migrate`) warns about the settings above that are missing on a portal whose landing pages are under `/published-datasets/` (`public_data.W001`–`W004`). Once deployed, `manage.py report_publication_indexing --problems-only` lists published datasets missing from search or Croissant conformance, and the command that fixes each.
+Once deployed, `manage.py report_publication_indexing --problems-only` lists published datasets missing from search or Croissant conformance, and the command that fixes each.
 
 Landing pages also carry Google Scholar's `citation_*` meta tags (title, authors, publication date, publisher, DOI and, when a dataset has exactly one PDF, `citation_pdf_url`). Scholar's [inclusion guidelines](https://scholar.google.com/intl/en/scholar/inclusion.html) are written for scholarly articles, not datasets, so Scholar may not index these pages even though the tags are correct. Google Dataset Search, which reads the page's schema.org JSON-LD, is the search engine they're aimed at.
 
