@@ -46,17 +46,15 @@ function PublishedDatasetsBrowse() {
     });
   }, [dispatch, query.query_string, selectedSystemId]);
 
-  // A first publish that's still in progress isn't listed, matching the
-  // sitemap and the server-rendered catalog.
+  // Hide in-progress first publishes, as the sitemap and catalog do.
   const listedPublications = useMemo(
     () => (publications || []).filter((pub) => pub.is_indexable !== false),
     [publications]
   );
 
   // Workaround to filter out publications that don't have a cover image
-  // Mainly done so we can test pprd properly. Holds the publications whose
-  // image loaded and the list they were checked from, so a result for an
-  // older list is never shown.
+  // Mainly done so we can test pprd properly. Keyed by source list so stale
+  // results are never shown.
   const [validated, setValidated] = useState({ source: null, results: [] });
 
   // Only perform image validation in pprd and dev environment

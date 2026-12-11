@@ -31,42 +31,31 @@ def _license_of(value):
 class Command(BaseCommand):
     """Backfill a license on published projects that have none
 
-    schema.org's Dataset and Croissant (mlcroissant) require `license`, as a license-deed URL
-    (REQUIRED_CROISSANT_FIELDS), so a publication without one is emitted without `license` or
-    `conformsTo`, and gets no static croissant.json. Publishing now requires a license where the form
-    does (is_publication_license_required), but projects published before that may have none.
+    Croissant requires `license` as a deed URL, so without one a publication loses `license`, `conformsTo` and its
+    static croissant.json. Projects published before licenses were required may lack one.
 
-    A publication counts as missing one when its stored metadata (`value`, which the landing page's
-    JSON-LD reads) or its tree's root (which the search index reads) has no license. The license
-    given to it is, in order: the one already on the other of those two, the source project's (when
-    it resolves to a URL), or --license (default "ODC-BY 1.0", which must resolve to a URL). It's
-    written to every copy that has none: the Publication's value and tree, the live version's
-    published-system metadata and graph, and the source project, so a later republish keeps it. A
-    copy that already has a license is never changed. A publication whose license is a label with no
-    license-deed URL isn't missing one, so isn't changed either: it's reported, to be mapped in
+    Missing means absent from `value` (JSON-LD) or the tree root (search index). The license used is the other
+    copy's, else the source project's (if it resolves to a URL), else --license (default "ODC-BY 1.0"). It's written
+    to every copy lacking one (Publication value and tree, live published-system metadata and graph, source
+    project), never overwriting. A label with no deed URL isn't changed but reported, for
     PORTAL_PUBLICATION_LICENSE_URLS.
 
-    Each updated publication is reindexed and has its croissant.json rewrite queued. DataCite's
-    rightsList isn't sent: run update_datacite_metadata on the updated publications afterwards.
+    Updated publications are reindexed and their croissant.json rewrite queued. Run update_datacite_metadata
+    afterwards to send rightsList.
 
     Examples:
 
         Backfill specific publications:
-
         >>> ./manage.py backfill_project_license DRP-1149 DRP-1152
 
         Backfill every published publication:
-
         >>> ./manage.py backfill_project_license --all
 
         Backfill with a license other than the default:
-
         >>> ./manage.py backfill_project_license --all --license "CC BY 4.0"
 
         Show what would be changed without changing it:
-
         >>> ./manage.py backfill_project_license --all --dry-run
-
     """
 
     help = "Backfill a license on published projects that have none, so their metadata conforms to Croissant."
@@ -144,9 +133,8 @@ class Command(BaseCommand):
             raise CommandError(f"{len(failed)} publication(s) not updated: {', '.join(failed)}")
 
     def _backfill(self, publication, default_license, dry_run):
-        """Give every copy of `publication`'s metadata that has no license the one it should have.
-        Returns the (copy, license) pairs set (or, under dry_run, that would be), [] when nothing is
-        missing, or None when its license is a label with no license-deed URL.
+        """Set the license on every copy of the metadata lacking one. Returns the (copy, license) pairs set (or that
+        would be, under dry_run), [] if none missing, or None if the license is an unmapped label.
         """
 
         pub_root = _root_value(publication.tree)
@@ -165,7 +153,7 @@ class Command(BaseCommand):
             pub_license or (source_license if resolve_license_url(source_license) else "") or default_license
         )
 
-        # (description, metadata dict to set it on, model instance to save)
+        # (description, metadata dict, instance to save)
         targets = [("publication metadata", publication.value, publication)]
         if pub_root is not None:
             targets.append(("publication tree", pub_root, publication))
@@ -183,7 +171,7 @@ class Command(BaseCommand):
         if dry_run or not targets:
             return changes
 
-        # The publication's value and tree are one row, so each instance is saved once.
+        # Value and tree are one row, so save each instance once.
         to_save = {}
         for _, value, instance in targets:
             value["license"] = license_value
@@ -207,6 +195,6 @@ class Command(BaseCommand):
 
 
 def _get_project(system_id):
-    """The base project metadata for `system_id`, or None when there's none (e.g. in copied data)."""
+    """Base project metadata for `system_id`, or None (e.g. in copied data)."""
 
     return ProjectMetadata.objects.filter(name=constants.PROJECT, value__projectId=system_id).first()

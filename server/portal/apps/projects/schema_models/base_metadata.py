@@ -33,17 +33,12 @@ class BaseFileMetadata(BaseMetadataModel):
 
 
 class FileColumn(BaseMetadataModel):
-    """A single column/field discovered in a tabular file.
-
-    Populated after publish from the CSV/TSV header manifest the archive job writes (archive app
-    0.0.4+; project_publish_operations.py's load_publication_file_checksums), so the Croissant
-    `recordSet` for a published project is built from stored metadata alone, with no file I/O at
-    request time.
+    """A column in a tabular file, loaded after publish from the archive job's header manifest (app 0.0.4+) so
+    `recordSet` needs no file I/O per request.
     """
 
     name: str
-    # Croissant's atomic data types -- the only values a Croissant consumer is guaranteed to be
-    # able to cast an extracted CSV/TSV cell to.
+    # Croissant's atomic types, the only ones consumers are guaranteed to cast to.
     data_type: Literal["sc:Text", "sc:Integer", "sc:Float", "sc:Boolean", "sc:Date"] = "sc:Text"
 
 
@@ -60,12 +55,8 @@ class FileObj(BaseMetadataModel):
     uuid: str | None = None
     value: dict | None = None
     columns: list[FileColumn] | None = None
-    # Content hash, lowercase hex. Populated after publish from the archive
-    # job's sha256 manifest (project_publish_operations.py's
-    # load_publication_file_checksums; backfilled by the
-    # compute_publication_checksums command), so the Croissant `distribution`
-    # built from stored metadata in public_data/schema_org.py can include a
-    # cr:FileObject `sha256` without hashing file content on every page request.
+    # Lowercase hex sha256, loaded after publish from the archive job's manifest (or backfilled by
+    # compute_publication_checksums) so `distribution` needs no hashing per request.
     sha256: str | None = None
 
 

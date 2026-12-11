@@ -90,7 +90,7 @@ def _license_field(**validation):
         ({"EDIT_PROJECT_ADDON": {"form_fields": [{"name": "keywords"}]}}, False),
         ({"EDIT_PROJECT_ADDON": {"form_fields": [_license_field()]}}, False),
         ({"EDIT_PROJECT_ADDON": {"form_fields": [_license_field(required=False)]}}, False),
-        # Required on some other form, not the project form where the license is edited.
+        # Required on another form, not the project form that edits the license.
         ({"ADD_PROJECT_ADDON": {"form_fields": [_license_field(required=True)]}}, False),
         # DPMP's form.
         ({"EDIT_PROJECT_ADDON": {"form_fields": [{"name": "keywords"}, _license_field(required=True)]}}, True),

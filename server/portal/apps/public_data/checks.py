@@ -1,6 +1,5 @@
-"""System checks (`manage.py check`, and `migrate` on deploy) for a portal whose published-dataset
-landing pages are canonical under /published-datasets/ (DPMP). Each setting below otherwise turns off
-part of the landing pages' SEO with nothing but a log line to show for it.
+"""System checks (`manage.py check`, and `migrate` on deploy) for portals whose landing pages are canonical under
+/published-datasets/ (DPMP), catching settings that would otherwise silently disable SEO features.
 """
 
 from django.conf import settings
@@ -22,9 +21,8 @@ def _version(version):
 
 @register("publications")
 def check_published_datasets_settings(app_configs=None, **kwargs):
-    """Warn about settings that keep a /published-datasets/ portal's landing pages out of search, or
-    their JSON-LD from claiming Croissant conformance. Portals whose landing pages live under
-    /public-data/ aren't checked.
+    """Warn about settings that keep landing pages out of search or block their Croissant claim. Skipped for
+    /public-data/ portals.
     """
 
     if get_landing_namespace() != "publications":

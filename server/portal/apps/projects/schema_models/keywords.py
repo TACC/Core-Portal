@@ -1,18 +1,12 @@
-"""Normalization of stored publication keywords.
+"""Keyword normalization shared by schema.org `keywords`, the keywords meta tag and DataCite `subjects`.
 
-Shared between public_data/schema_org.py (schema.org `keywords` and the `keywords` meta tag) and
-projects/workspace_operations/datacite_operations.py (DataCite `subjects`), so all three publish
-the same keyword list.
-
-`keywords` (base_metadata.py) is typed `str | list[str] | None` and is stored either way: a
-free-text "text" form field saves one comma-separated string, while the deployed DPMP form's
-"tags" field saves a list. List entries can still carry stray whitespace (e.g. " two").
+Stored as a comma-separated string (free-text field) or a list (DPMP's "tags" field, whose entries may have stray
+whitespace).
 """
 
 
 def normalize_keywords(keywords: str | list[str] | None) -> list[str]:
-    """Return the stored keywords as a list of trimmed, non-empty strings. A string is split on
-    ","; a list is used as-is."""
+    """Keywords as trimmed, non-empty strings; strings are split on ","."""
 
     keywords = keywords or []
     if isinstance(keywords, str):

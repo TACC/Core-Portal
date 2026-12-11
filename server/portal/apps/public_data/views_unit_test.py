@@ -81,8 +81,7 @@ def make_request(rf, path="/"):
     return rf.get(path)
 
 
-# Where test.project-1's published files are served from (public_data/urls.py's `file_download`), which
-# is also each file's Croissant `@id`.
+# Where test.project-1's files are served (`file_download`); also each file's Croissant `@id`.
 FILES_URL = "http://testserver/published-datasets/test.project.published.test.project-1/files/"
 
 
@@ -90,8 +89,7 @@ def full_author(orcid="0000-0002-1825-0097"):
     return {"first_name": "Ada", "last_name": "Lovelace", "email": "ada@example.com", "orcid_id": orcid}
 
 
-# Within Google Dataset Search's 50-5000 character `description` range, so the length warning
-# (GOOGLE_DATASET_DESCRIPTION_LENGTH) only fires in the tests that ask for it.
+# Within Google's 50-5000 character range, so the length warning only fires where tested.
 TEST_DESCRIPTION = "A dataset for testing the published-dataset landing page metadata."
 
 
@@ -142,9 +140,7 @@ def publication(db):
     )
 
 
-# ---------------------------------------------------------------------------
-# _get_license
-# ---------------------------------------------------------------------------
+# --- _get_license ---
 
 
 def test_get_license_passes_through_existing_url():
@@ -166,9 +162,7 @@ def test_get_license_falsy_passthrough(base_meta):
     assert _get_license(base_meta, "p1") == base_meta.get("license")
 
 
-# ---------------------------------------------------------------------------
-# _get_orcid_same_as
-# ---------------------------------------------------------------------------
+# --- _get_orcid_same_as ---
 
 
 @pytest.mark.parametrize(
@@ -197,9 +191,7 @@ def test_get_orcid_same_as_missing(author):
     assert _get_orcid_same_as(author) is None
 
 
-# ---------------------------------------------------------------------------
-# get_publication_origin
-# ---------------------------------------------------------------------------
+# --- get_publication_origin ---
 
 
 def test_get_configured_origin_uses_configured_absolute_prefix(rf, settings):
@@ -240,9 +232,7 @@ def test_get_publication_origin_without_request_or_any_origin_raises(settings):
         get_publication_origin(None)
 
 
-# ---------------------------------------------------------------------------
-# _format_content_size
-# ---------------------------------------------------------------------------
+# --- _format_content_size ---
 
 
 @pytest.mark.parametrize(
@@ -270,9 +260,7 @@ def test_format_content_size(num_bytes, expected):
     assert _format_content_size(num_bytes) == expected
 
 
-# ---------------------------------------------------------------------------
-# _get_distribution
-# ---------------------------------------------------------------------------
+# --- _get_distribution ---
 
 
 def test_get_distribution_builds_file_objects(rf):
@@ -343,8 +331,7 @@ def test_get_distribution_builds_file_sets_inside_archive(rf):
 
 
 def test_get_distribution_leaves_directories_out_without_file_sets(rf):
-    """The landing page's JSON-LD lists the ZIP but no FileSets: as DataDownloads for Google, each
-    would only repeat the ZIP's download under a directory's name."""
+    """The landing page lists the ZIP but no FileSets, which would just repeat the ZIP's download."""
     request = make_request(rf)
     file_objs = [{"type": "dir", "name": "raw scans", "path": "/sample1/raw scans/"}]
     archive = {"@type": ["cr:FileObject", "DataDownload"], "@id": ARCHIVE_URL, "contentUrl": ARCHIVE_URL}
@@ -363,9 +350,7 @@ def test_get_distribution_percent_encodes_path_and_defaults_encoding_format(rf):
     assert "sha256" not in file_object
 
 
-# ---------------------------------------------------------------------------
-# get_cover_image_url
-# ---------------------------------------------------------------------------
+# --- get_cover_image_url ---
 
 
 def test_get_cover_image_url_none_without_cover_image(rf, settings):
@@ -387,9 +372,7 @@ def test_get_cover_image_url_builds_url(rf, settings):
     assert url == "http://testserver/published-datasets/test.project.published.test.project-1/cover-image"
 
 
-# ---------------------------------------------------------------------------
-# _get_record_sets
-# ---------------------------------------------------------------------------
+# --- _get_record_sets ---
 
 
 def test_get_record_sets_skips_missing_columns_or_path(rf):
@@ -495,8 +478,7 @@ def test_get_record_sets_skips_file_without_url(rf):
 
 
 def test_file_ids_differ_between_publications_with_the_same_file_name(rf, settings):
-    """Relative @ids resolved against the page's <base href="/">, so data.csv in two publications was
-    one node; absolute file URLs keep them apart."""
+    """Absolute file URLs keep data.csv in two publications apart (relative @ids resolved against <base href>)."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     request = make_request(rf)
     ids = []
@@ -510,9 +492,7 @@ def test_file_ids_differ_between_publications_with_the_same_file_name(rf, settin
     assert ids[0] != ids[1]
 
 
-# ---------------------------------------------------------------------------
-# get_landing_page_url / get_publication_file_url
-# ---------------------------------------------------------------------------
+# --- get_landing_page_url / get_publication_file_url ---
 
 
 def test_get_landing_page_url(rf):
@@ -541,9 +521,7 @@ def test_get_publication_file_url(rf):
     assert url == "http://testserver" + expected_path
 
 
-# ---------------------------------------------------------------------------
-# get_apa_citation
-# ---------------------------------------------------------------------------
+# --- get_apa_citation ---
 
 
 def test_get_apa_citation_full_citation(rf, settings):
@@ -574,8 +552,7 @@ def test_get_apa_citation_omits_missing_parts(rf, settings):
 
 @pytest.mark.parametrize("publisher,expected", [("  Test Publisher ", "Test Publisher."), ("   ", None)])
 def test_get_apa_citation_and_bibtex_trim_the_publisher(rf, settings, publisher, expected):
-    """The publisher is read through get_publisher_name, as the JSON-LD and meta tags read it:
-    trimmed, and left out when it's blank."""
+    """The publisher comes from get_publisher_name: trimmed, and omitted when blank."""
     settings.PORTAL_PUBLICATION_PUBLISHER = publisher
     request = make_request(rf)
     base_meta = {"title": "Test Dataset"}
@@ -629,8 +606,7 @@ def test_get_apa_citation_formats_authors_apa_style(rf, settings, authors, expec
 
 
 def test_get_apa_citation_never_doubles_a_period(rf, settings):
-    """A creator list ending in an initial, or a title/publisher ending in punctuation, keeps its
-    own mark instead of gaining a second one."""
+    """Trailing initials or punctuation aren't doubled."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher Inc."
     request = make_request(rf)
     base_meta = {"authors": [full_author()], "title": "Is this a dataset?"}
@@ -647,9 +623,7 @@ def test_get_apa_citation_year_without_authors(rf, settings):
     assert citation == "(2024). Test Dataset. https://doi.org/10.1234/test-doi"
 
 
-# ---------------------------------------------------------------------------
-# get_bibtex_citation
-# ---------------------------------------------------------------------------
+# --- get_bibtex_citation ---
 
 
 def test_get_bibtex_citation_full_entry(rf, settings):
@@ -731,9 +705,7 @@ def test_get_bibtex_citation_key(rf, last_name, date, expected_key):
     assert citation.startswith(f"@misc{{{expected_key},\n")
 
 
-# ---------------------------------------------------------------------------
-# get_citations
-# ---------------------------------------------------------------------------
+# --- get_citations ---
 
 
 def test_get_citations_filters_by_type_and_requires_title():
@@ -810,7 +782,7 @@ def test_get_citations_strips_empty_fields():
     ],
 )
 def test_get_citations_normalizes_related_doi(entered_doi, expected):
-    """The form takes the DOI as free text; a URL form used to become https://doi.org/https://doi.org/..."""
+    """A DOI stored as a URL doesn't become https://doi.org/https://doi.org/..."""
     base_meta = {
         "relatedPublications": [
             {"publicationType": "context", "publicationTitle": "Kept", "publicationDoi": entered_doi}
@@ -819,9 +791,7 @@ def test_get_citations_normalizes_related_doi(entered_doi, expected):
     assert get_citations(base_meta)[0].get("identifier") == expected
 
 
-# ---------------------------------------------------------------------------
-# format_citation_author / format_citation_date
-# ---------------------------------------------------------------------------
+# --- format_citation_author / format_citation_date ---
 
 
 def test_format_citation_author_last_first():
@@ -856,9 +826,7 @@ def test_format_citation_date(date_value, expected):
     assert format_citation_date(date_value) == expected
 
 
-# ---------------------------------------------------------------------------
-# get_citation_pdf_url
-# ---------------------------------------------------------------------------
+# --- get_citation_pdf_url ---
 
 
 def test_get_citation_pdf_url_finds_only_pdf(rf):
@@ -911,9 +879,7 @@ def test_get_citation_pdf_url_skips_incomplete_entries(rf):
     assert get_citation_pdf_url(base_meta["fileObjs"], "test.project-1", request) is None
 
 
-# ---------------------------------------------------------------------------
-# dumps_json_ld
-# ---------------------------------------------------------------------------
+# --- dumps_json_ld ---
 
 
 def test_dumps_json_ld_escapes_html_sensitive_chars():
@@ -925,22 +891,18 @@ def test_dumps_json_ld_escapes_html_sensitive_chars():
     assert "\\u003c" in body
     assert "\\u003e" in body
     assert "\\u0026" in body
-    # Round-trips back to the original (unescaping is just JS/JSON string decoding, not tested
-    # here, but confirm it's still valid JSON).
+    # Still valid JSON that round-trips.
     assert json.loads(body.encode().decode("unicode_escape")) == payload
 
 
-# ---------------------------------------------------------------------------
-# PublicationFileDownloadView
-# ---------------------------------------------------------------------------
+# --- PublicationFileDownloadView ---
 
 
 TAPIS_CONTENT_URL = "https://example.tapis.io/v3/files/content"
 
 
 def entity_tree(*file_objs):
-    """A minimal networkx node_link_data tree: the project root plus one entity node whose value
-    carries `file_objs` -- the shape publish_project stores in Publication.tree."""
+    """A node_link_data tree (as publish_project stores it): the root plus one entity carrying `file_objs`."""
     return {
         "directed": True,
         "multigraph": False,
@@ -955,8 +917,8 @@ def entity_tree(*file_objs):
 
 @pytest.fixture
 def v1_publication(db):
-    """Version-1 publication whose declared files cover every path the file-route tests request:
-    data.csv on the project root, the rest on an entity node in `tree`, plus an `a` directory."""
+    """v1 publication declaring every path the file-route tests request: data.csv on the root, the rest on an
+    entity, plus an `a` directory."""
     return Publication.objects.create(
         project_id="test.project-1",
         value=valid_base_meta(),
@@ -972,9 +934,7 @@ def v1_publication(db):
 
 
 def test_publication_file_download_view_streams_file_bytes(rf, requests_mock, v1_publication):
-    """The response body is the file itself, not the JSON-wrapped postit link the datafiles
-    app's generic download route returns -- that's what crawlers following citation_pdf_url or
-    Croissant's contentUrl need."""
+    """Returns the file itself (what crawlers following citation_pdf_url/contentUrl need), not a postit envelope."""
     requests_mock.get(
         f"{TAPIS_CONTENT_URL}/test.project.published.test.project-1/files/paper.pdf",
         content=b"%PDF-1.7 bytes",
@@ -1009,8 +969,7 @@ def test_publication_file_download_view_percent_encodes_tapis_path(rf, requests_
 
 @pytest.mark.parametrize("name", ["page.html", "page.htm", "image.svg", "feed.xml", "page.xhtml", "script.js"])
 def test_publication_file_download_view_downloads_scriptable_types(rf, requests_mock, name):
-    """An author-supplied HTML, SVG or XML file shown inline would run script on the portal's
-    origin, so it's sent as a sandboxed octet-stream download."""
+    """Author-supplied HTML/SVG/XML would run script on the portal's origin, so it's a sandboxed download."""
     Publication.objects.create(
         project_id="test.project-1",
         value=valid_base_meta(fileObjs=[{"type": "file", "name": name, "path": f"/{name}"}]),
@@ -1060,9 +1019,7 @@ def test_publication_file_download_view_404s_for_missing_file_or_directory(
 
 
 def test_publication_file_download_view_reads_republished_versions_system(rf, requests_mock, publication):
-    """A republish (version > 1) lands on its own `...v{version}` system (publish_project), so
-    the file route has to read from there -- the unsuffixed system only holds version 1's files,
-    which would contradict the current version's metadata on the landing page."""
+    """A republish's files live on its `...v{version}` system; the unsuffixed one only holds version 1's."""
     assert publication.version == 3
     requests_mock.get(f"{TAPIS_CONTENT_URL}/test.project.published.test.project-1v3/data.csv", content=b"v3 bytes")
     request = make_request(rf)
@@ -1083,8 +1040,7 @@ def test_publication_file_download_view_404s_for_unknown_publication(rf, request
 def test_publication_file_download_view_404s_for_undeclared_path_without_calling_tapis(
     rf, requests_mock, v1_publication
 ):
-    """A file on the published system that the publication never declared (e.g. uploaded without
-    metadata) isn't served, and the request never reaches Tapis."""
+    """An undeclared file on the published system isn't served, and Tapis is never called."""
     request = make_request(rf)
 
     with pytest.raises(Http404):
@@ -1141,11 +1097,7 @@ def test_publication_file_download_view_502s_when_tapis_unreachable(
 
 
 def test_file_download_route_is_matched_before_index_fallback(client, requests_mock, v1_publication):
-    """public_data/urls.py's `file_download` pattern is listed before the catch-all
-    `index_fallback` (r"^.*$") specifically so a `/files/...` URL reaches
-    PublicationFileDownloadView instead of being swallowed by the SPA-shell fallback -- exercise
-    that ordering through the real URL resolver (client.get), not by calling the view directly.
-    """
+    """`file_download` must precede the catch-all `index_fallback`; tested through the real URL resolver."""
     requests_mock.get(f"{TAPIS_CONTENT_URL}/test.project.published.test.project-1/a/b.csv", content=b"a,b\n1,2\n")
     url = reverse("publications:file_download", kwargs={"project_id": "test.project-1", "path": "a/b.csv"})
 
@@ -1160,9 +1112,7 @@ WEB_BASE_URL = "https://web.example.org/published"
 
 
 def test_publication_file_download_view_redirects_to_web_mirror(rf, settings, requests_mock, v1_publication):
-    """With a web mirror configured (web.corral on DRP), the file route redirects there instead of
-    relaying bytes through Tapis -- the mirror serves byte ranges and multi-GB files directly, so no
-    uWSGI worker is held for the download."""
+    """With a web mirror, the file route redirects there (byte ranges, large files) instead of relaying via Tapis."""
     settings.PORTAL_PROJECTS_PUBLISHED_WEB_BASE_URL = WEB_BASE_URL
     request = make_request(rf)
 
@@ -1177,8 +1127,7 @@ def test_publication_file_download_view_redirects_to_web_mirror(rf, settings, re
 def test_publication_file_download_view_streams_pdfs_despite_web_mirror(
     rf, settings, requests_mock, v1_publication, path
 ):
-    """A PDF is relayed from Tapis even with a web mirror configured, so citation_pdf_url's bytes
-    come from the portal host rather than a redirect to another one."""
+    """PDFs are still relayed, so citation_pdf_url's bytes come from the portal host."""
     settings.PORTAL_PROJECTS_PUBLISHED_WEB_BASE_URL = WEB_BASE_URL
     v1_publication.tree = entity_tree({"type": "file", "name": posixpath.basename(path), "path": f"/{path}"})
     v1_publication.save()
@@ -1198,8 +1147,7 @@ def test_publication_file_download_view_streams_pdfs_despite_web_mirror(
 def test_publication_file_download_view_redirects_into_republished_versions_directory(
     rf, settings, requests_mock, publication
 ):
-    """Each republish has its own `{project_id}v{version}` directory under the published root, the
-    same suffix as its Tapis system."""
+    """Each republish has its own `{project_id}v{version}` directory, matching its Tapis system."""
     settings.PORTAL_PROJECTS_PUBLISHED_WEB_BASE_URL = f"{WEB_BASE_URL}/"
     request = make_request(rf)
 
@@ -1210,8 +1158,7 @@ def test_publication_file_download_view_redirects_into_republished_versions_dire
 
 
 def test_publication_file_download_view_web_redirect_percent_encodes_path(rf, settings, db):
-    """Spaces (as in DRP's real "Greyscale Stack .TIF/..." paths) and `#`/`?` are percent-encoded,
-    so a stored path can't add a fragment/query or move the redirect off the mirror's host."""
+    """Spaces, `#` and `?` are percent-encoded, so a path can't add a fragment/query or leave the mirror's host."""
     settings.PORTAL_PROJECTS_PUBLISHED_WEB_BASE_URL = WEB_BASE_URL
     path = "Greyscale Stack .TIF/scan #1?.tif"
     Publication.objects.create(
@@ -1231,8 +1178,7 @@ def test_publication_file_download_view_web_redirect_percent_encodes_path(rf, se
 def test_publication_file_download_view_404s_instead_of_redirecting_undeclared_paths(
     rf, settings, v1_publication, path
 ):
-    """The allow-list still applies with a web mirror configured, so the route can't be used as a
-    redirect to arbitrary paths on the mirror."""
+    """The allow-list still applies with a mirror, so it's not an open redirect."""
     settings.PORTAL_PROJECTS_PUBLISHED_WEB_BASE_URL = WEB_BASE_URL
     request = make_request(rf)
 
@@ -1250,16 +1196,12 @@ def test_file_download_route_redirects_to_web_mirror_through_url_resolver(client
     assert response["Location"] == f"{WEB_BASE_URL}/test.project-1/a/b.csv"
 
 
-# ---------------------------------------------------------------------------
-# get_unique_publication_file_objs / _is_publication_file_path
-# ---------------------------------------------------------------------------
+# --- get_unique_publication_file_objs / _is_publication_file_path ---
 
 
 def test_schema_org_and_citation_include_entity_node_files(rf, settings, publication):
-    """Files attached to entity nodes (most DRP data -- samples, digital datasets) live in
-    `Publication.tree`, not `pub.value`. distribution, recordSet and citation_pdf_url must list
-    them alongside root-level files, so the JSON-LD advertises exactly what the file route's
-    allow-list serves."""
+    """Entity-node files (most DRP data) live in `Publication.tree`. distribution, recordSet and citation_pdf_url
+    must list them, matching the file route's allow-list."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     publication.tree = entity_tree(
         {"type": "file", "name": "scan.tif", "path": "/sample1/scan.tif", "sha256": "aa11"},
@@ -1297,8 +1239,7 @@ def test_schema_org_and_citation_include_entity_node_files(rf, settings, publica
 
 
 def test_entity_only_files_still_make_publication_a_croissant_candidate(rf, settings, publication):
-    """A publication whose files are all on entity nodes (nothing on the project root) used to
-    count as fileless: no distribution and no conformsTo."""
+    """All files on entity nodes used to count as fileless (no distribution or conformsTo)."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     publication.value = valid_base_meta(fileObjs=[])
     publication.tree = entity_tree({"type": "file", "name": "scan.tif", "path": "/sample1/scan.tif", "sha256": "aa11"})
@@ -1313,7 +1254,7 @@ def test_entity_only_files_still_make_publication_a_croissant_candidate(rf, sett
 def test_get_publication_file_objs_combines_root_and_entity_nodes_deduped_by_path(publication):
     publication.tree = entity_tree(
         {"type": "file", "name": "paper.pdf", "path": "/files/paper.pdf"},
-        # Same file as the root's data.csv, with/without a leading slash -- listed once.
+        # Same file as the root's data.csv, differing only by leading slash; listed once.
         {"type": "file", "name": "data.csv", "path": "data.csv"},
     )
 
@@ -1364,9 +1305,7 @@ def test_is_publication_file_path(v1_publication, path, allowed):
     assert _is_publication_file_path(v1_publication, path) is allowed
 
 
-# ---------------------------------------------------------------------------
-# PublicationCoverImageView
-# ---------------------------------------------------------------------------
+# --- PublicationCoverImageView ---
 
 
 def test_cover_image_route_streams_stored_cover_image(client, settings, publication, requests_mock):
@@ -1423,9 +1362,7 @@ def test_cover_image_view_404s_for_unpublished_publication(rf, settings, publica
     assert not requests_mock.called
 
 
-# ---------------------------------------------------------------------------
-# Whole-publication ZIP: PublicationArchiveView and its `distribution` entry
-# ---------------------------------------------------------------------------
+# --- Whole-publication ZIP: PublicationArchiveView and its `distribution` entry ---
 
 ARCHIVE_URL = "http://testserver/published-datasets/test.project.published.test.project-1/archive.zip"
 ARCHIVE_SHA256 = "e" * 64
@@ -1574,8 +1511,7 @@ def _many_files(count, columns=None):
 
 
 def test_landing_page_caps_file_objects_but_keeps_archive_and_conforms_to(rf, settings, archived_publication):
-    """The landing page lists only the first files plus the ZIP, which covers the rest, so it still
-    claims conformance; croissant.json lists them all."""
+    """The page lists the first files plus the ZIP covering the rest, so it still conforms."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     archived_publication.value = valid_base_meta(fileObjs=_many_files(5))
     request = make_request(rf)
@@ -1617,8 +1553,7 @@ def test_schema_org_json_cap_leaves_short_lists_alone(rf, settings, archived_pub
 
 
 def test_get_citation_context_capped_without_archive_drops_conforms_to_but_links_croissant(rf, settings, publication):
-    """With no ZIP to cover the files cut from the landing page, its copy doesn't describe the whole
-    dataset, so only croissant.json claims Croissant conformance -- and the page still links it."""
+    """Without a ZIP, only croissant.json claims conformance, and the page still links it."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     publication.value = valid_base_meta(fileObjs=_many_files(3))
     request = make_request(rf)
@@ -1635,8 +1570,7 @@ def test_get_citation_context_capped_without_archive_drops_conforms_to_but_links
 
 
 def test_get_citation_context_capped_non_conformant_dataset_has_no_croissant_link(rf, settings, publication):
-    """A dataset whose full description doesn't conform (here, a file without a checksum) neither
-    claims it nor links croissant.json, capped or not."""
+    """A non-conforming dataset (an unhashed file) neither claims it nor links croissant.json, capped or not."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     publication.value = valid_base_meta(fileObjs=[*_many_files(2), {"type": "file", "name": "x.csv", "path": "/x.csv"}])
 
@@ -1649,8 +1583,7 @@ def test_get_citation_context_capped_non_conformant_dataset_has_no_croissant_lin
 
 
 def test_capped_landing_page_without_archive_links_a_conformant_croissant_json(client, settings, publication):
-    """End to end: the page's JSON-LD makes no Croissant claim, but links croissant.json, which serves
-    every file and claims it."""
+    """End to end: the page makes no Croissant claim but links croissant.json, which lists every file and does."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     publication.value = valid_base_meta(fileObjs=_many_files(3))
     publication.save()
@@ -1689,10 +1622,8 @@ def test_has_type(entry, expected):
 def test_schema_org_json_with_archive_passes_mlcroissant_validation(
     rf, settings, archived_publication, tmp_path, file_sets
 ):
-    """Both documents -- the standalone one with FileSets and the landing page's without -- validate
-    with no errors or warnings. The ZIP entry is dual-typed with its sha256, and mlcroissant keeps
-    each FileSet's link to the ZIP -- which it silently drops unless the 1.1 @context maps
-    `containedIn` to cr:containedIn."""
+    """Both documents validate cleanly; the ZIP is dual-typed with its sha256, and FileSets keep `containedIn`
+    (dropped unless mapped in the @context)."""
     mlc = pytest.importorskip("mlcroissant")
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
 
@@ -1715,8 +1646,7 @@ def test_schema_org_json_with_archive_passes_mlcroissant_validation(
 
 @pytest.mark.parametrize("file_sets", [True, False], ids=["croissant_document", "landing_page"])
 def test_schema_org_json_lists_croissant_type_first(rf, settings, archived_publication, file_sets):
-    """mlcroissant reads only the first entry of a list-valued `@type`, so every dual-typed entry
-    must lead with its Croissant type to load as a FileObject or FileSet at all."""
+    """Dual-typed entries must lead with their Croissant type; mlcroissant reads only the first."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     archived_publication.value = valid_base_meta(
         fileObjs=[
@@ -1736,9 +1666,7 @@ def test_schema_org_json_lists_croissant_type_first(rf, settings, archived_publi
         assert types[0] in ("cr:FileObject", "cr:FileSet"), entry["@id"]
 
 
-# ---------------------------------------------------------------------------
-# PublicationCroissantView
-# ---------------------------------------------------------------------------
+# --- PublicationCroissantView ---
 
 
 def test_croissant_route_serves_landing_pages_json_ld(client, publication):
@@ -1755,8 +1683,7 @@ def test_croissant_route_serves_landing_pages_json_ld(client, publication):
 
 
 def test_croissant_route_adds_file_sets_to_landing_pages_json_ld(client, archived_publication):
-    """With a ZIP, the standalone document is the landing page's JSON-LD plus a plain cr:FileSet
-    (no DataDownload, no contentUrl) for each published directory."""
+    """With a ZIP, croissant.json is the page's JSON-LD plus a plain cr:FileSet per directory."""
     url = reverse("publications:croissant", kwargs={"project_id": archived_publication.project_id})
     served = json.loads(client.get(url).content)
     page = client.get(get_landing_page_path(archived_publication.project_id, archived_publication.version))
@@ -1841,7 +1768,7 @@ def test_index_view_omits_croissant_link_off_landing_pages(client):
     assert 'rel="alternate" type="application/ld+json"' not in body
 
 
-# The static croissant.json on the web mirror (write_publication_croissant_file): v3's workspace.
+# The static croissant.json on the web mirror, under v3's workspace.
 STATIC_CROISSANT_URL = "https://web.example.org/published/archive/test.project-1v3/croissant.json"
 
 
@@ -1893,9 +1820,7 @@ def test_index_view_omits_static_croissant_link_without_web_mirror(client, setti
     assert "archive copy" not in body
 
 
-# ---------------------------------------------------------------------------
-# get_schema_org_json
-# ---------------------------------------------------------------------------
+# --- get_schema_org_json ---
 
 
 def test_get_schema_org_json_success(rf, settings, publication):
@@ -1913,7 +1838,7 @@ def test_get_schema_org_json_success(rf, settings, publication):
     assert schema["sameAs"] == "https://doi.org/10.1234/test-doi"
     assert len(schema["creator"]) == 1
     assert schema["creator"][0]["name"] == "Ada Lovelace"
-    # Every author is affiliated with the publication-level institution, as in DataCite's `creators`.
+    # Publication-level institution, as in DataCite.
     assert schema["creator"][0]["affiliation"] == {"@type": "Organization", "name": "Test University"}
     assert schema["creator"][0]["sameAs"] == "https://orcid.org/0000-0002-1825-0097"
     assert schema["publisher"] == {"@type": "Organization", "name": "Test Publisher", "url": "http://testserver/"}
@@ -1952,8 +1877,7 @@ def test_get_schema_org_json_trims_publisher_name(rf, settings, publication):
 
 @pytest.mark.parametrize("stored_doi", ["10.1234/test-doi", "doi:10.1234/test-doi", "https://doi.org/10.1234/test-doi"])
 def test_get_schema_org_json_normalizes_doi(rf, publication, stored_doi):
-    """A DOI stored with a "doi:" label or as a resolver URL doesn't become
-    "https://doi.org/https://doi.org/..." in `identifier`, `sameAs` or `citeAs`."""
+    """A "doi:"-labelled or URL DOI isn't doubled in `identifier`, `sameAs` or `citeAs`."""
     publication.value = valid_base_meta(doi=stored_doi)
     schema = get_schema_org_json(publication, publication.project_id, make_request(rf))
 
@@ -1976,9 +1900,7 @@ def test_get_schema_org_json_falls_back_to_landing_page_for_unparseable_doi(rf, 
 def test_get_schema_org_json_uses_full_croissant_1_1_context(rf, publication):
     context = get_schema_org_json(publication, publication.project_id, make_request(rf))["@context"]
 
-    # Every key in the Croissant 1.1 spec's @context (Appendix 1), including terms this
-    # document never emits, plus the path/repeated/replace/samplingRate terms that
-    # mlcroissant's reference @context still maps.
+    # Every key in the spec's Appendix 1 @context, plus mlcroissant's path/repeated/replace/samplingRate.
     assert set(context) == {
         "@language", "@vocab", "sc", "cr", "rai", "dct", "annotation", "arrayShape", "citeAs",
         "column", "conformsTo", "containedIn", "data", "dataType", "equivalentProperty", "examples",
@@ -1993,7 +1915,7 @@ def test_get_schema_org_json_uses_full_croissant_1_1_context(rf, publication):
     assert context["dataType"] == {"@id": "cr:dataType", "@type": "@vocab"}
     for term in ("path", "repeated", "replace", "samplingRate"):
         assert context[term] == f"cr:{term}"
-    # https, not the spec's http: mlcroissant rejects a Dataset that isn't https://schema.org/Dataset.
+    # https, not the spec's http: mlcroissant requires https://schema.org/Dataset.
     assert context["@vocab"] == context["sc"] == "https://schema.org/"
 
 
@@ -2031,9 +1953,7 @@ def test_get_schema_org_json_no_files_omits_conforms_to_and_distribution(rf, set
 def test_get_schema_org_json_directory_only_publication_conforms_with_archive(
     rf, settings, archived_publication, file_sets, expected_types
 ):
-    """A publication whose only file object is a directory gets a `distribution` (the ZIP holding
-    it, plus its cr:FileSet in the standalone document) and claims Croissant either way: FileSets
-    need no checksum, so nothing is unhashed."""
+    """A directory-only publication with a ZIP gets a `distribution` and conforms: FileSets need no checksum."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     archived_publication.value = valid_base_meta(fileObjs=[{"type": "dir", "name": "scans", "path": "/scans"}])
     archived_publication.save()
@@ -2049,8 +1969,7 @@ def test_get_schema_org_json_directory_only_publication_conforms_with_archive(
 def test_get_schema_org_json_directory_only_publication_without_archive_lists_nothing(
     mock_logger, rf, settings, publication
 ):
-    """Without a ZIP, a directory-only publication has nothing to list -- like a fileless one, so it
-    is neither a Croissant candidate nor a data bug worth a warning on every render."""
+    """Without a ZIP, a directory-only publication is treated like a fileless one: no claim, no warning."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     publication.value = valid_base_meta(fileObjs=[{"type": "dir", "name": "scans", "path": "/scans"}])
     publication.save()
@@ -2080,9 +1999,7 @@ def test_get_schema_org_json_unhashed_file_beside_directory_drops_conforms_to(rf
 
 
 def test_schema_org_json_distribution_entries_are_all_data_downloads(rf, settings, archived_publication):
-    """Google reads the landing page's `distribution` as DataDownloads, each with a `contentUrl` --
-    an entry missing either is an invalid object type or a missing required field in its Rich
-    Results Test. FileSets, which have no download of their own, are left out of it."""
+    """Every landing-page entry is a DataDownload with a `contentUrl`, as Google requires; FileSets are omitted."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
 
     schema = get_schema_org_json(archived_publication, archived_publication.project_id, make_request(rf))
@@ -2114,10 +2031,8 @@ def test_get_schema_org_json_missing_required_dataset_field_names_it(rf, publica
 
 @patch("portal.apps.public_data.schema_org.logger")
 def test_get_schema_org_json_files_without_usable_distribution_drops_conforms_to(mock_logger, rf, publication):
-    """Files present (has_files True) but none carry a usable name, so `distribution` ends up
-    empty. That's no longer fatal: the plain Dataset is still emitted, just without the Croissant
-    claim, and the data bug is logged. (A file object with no path at all can't be identified or
-    served, so get_unique_publication_file_objs drops it outright -- it doesn't count as a file.)"""
+    """Files exist but none has a usable name, so `distribution` is empty: logged, and the Dataset is emitted
+    without the Croissant claim. (Path-less file objects are dropped outright and don't count as files.)"""
     request = make_request(rf)
     publication.value = valid_base_meta(fileObjs=[{"type": "file", "name": "", "path": "/unnamed.csv"}])
     publication.save()
@@ -2190,10 +2105,8 @@ def test_get_schema_org_json_unmapped_license_logs_and_omits_license(mock_logger
 
 @patch("portal.apps.public_data.schema_org.logger")
 def test_get_schema_org_json_unhashed_file_omits_conforms_to(mock_logger, rf, settings, publication):
-    """Croissant requires an md5/sha256 checksum on every cr:FileObject, so a single unhashed file
-    withholds the conformsTo claim -- while the rest of the Dataset (including that file's
-    distribution entry) is still emitted. Not logged: the warning is commented out until existing
-    publications have checksums (see get_schema_org_json)."""
+    """One unhashed file withholds conformsTo; the rest of the Dataset, including that file, is still emitted.
+    Not logged (see get_schema_org_json)."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     publication.tree = entity_tree({"type": "file", "name": "scan.tif", "path": "/sample1/scan.tif"})
     publication.save()
@@ -2226,8 +2139,7 @@ def test_get_schema_org_json_every_file_hashed_keeps_conforms_to(rf, settings, p
 
 
 def test_publication_with_unhashed_files_is_indexable_and_in_sitemap(client, settings):
-    """Withholding conformsTo only drops the Croissant claim: the landing page is still indexable
-    with its schema.org Dataset JSON-LD, and still listed in the sitemap."""
+    """Withholding conformsTo leaves the page indexable, with JSON-LD, and in the sitemap."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     unhashed_file = {"type": "file", "name": "data.csv", "path": "/data.csv", "length": 2048}
     pub = Publication.objects.create(
@@ -2285,16 +2197,14 @@ def test_get_schema_org_json_creator_omits_empty_name_parts(rf, publication, aut
 
 
 def test_get_schema_org_json_dataset_id_is_landing_page_url(rf, publication):
-    """The Dataset node is named by its landing page, the same URL as `url`, whether or not
-    there's a DOI for `identifier`."""
+    """The Dataset @id is the landing page URL, DOI or not."""
     request = make_request(rf)
     schema = get_schema_org_json(publication, publication.project_id, request)
     assert schema["@id"] == schema["url"] == get_landing_page_url(publication.project_id, publication.version, request)
 
 
 def test_get_schema_org_json_affiliation_is_the_publication_institution(rf, publication):
-    """Every author gets the publication-level institution, as in DataCite's `creators`; an
-    author's own `institution` is ignored."""
+    """Every author gets the publication-level institution; their own is ignored."""
     request = make_request(rf)
     publication.value = valid_base_meta(
         institution="  Hosting University  ",
@@ -2330,8 +2240,7 @@ def test_get_schema_org_json_omits_affiliation_without_publication_institution(r
 )
 @patch("portal.apps.public_data.schema_org.logger")
 def test_get_schema_org_json_leaves_out_author_with_no_name(mock_logger, rf, publication, nameless_author):
-    """A Person with an empty name is invalid schema.org, so a nameless author is left out (and
-    logged) rather than emitted."""
+    """A nameless author is left out and logged (an empty Person name is invalid)."""
     request = make_request(rf)
     publication.value = valid_base_meta(authors=[nameless_author, {"first_name": "Ada", "last_name": "Lovelace"}])
     publication.save()
@@ -2344,8 +2253,7 @@ def test_get_schema_org_json_leaves_out_author_with_no_name(mock_logger, rf, pub
 
 @patch("portal.apps.public_data.schema_org.logger")
 def test_get_schema_org_json_only_nameless_authors_drops_creator(mock_logger, rf, publication):
-    """With no named author left there's no `creator`, which Croissant requires, so `conformsTo` is
-    withheld too."""
+    """No named authors means no `creator`, so no `conformsTo`."""
     request = make_request(rf)
     publication.value = valid_base_meta(authors=[{"first_name": "", "last_name": ""}])
     publication.save()
@@ -2369,8 +2277,7 @@ def test_get_schema_org_json_drops_empty_optional_fields(rf, publication):
 @pytest.mark.parametrize("length", [49, 5001])
 @patch("portal.apps.public_data.schema_org.logger")
 def test_get_schema_org_json_warns_on_description_outside_google_length_range(mock_logger, rf, publication, length):
-    """Google Dataset Search expects 50-5000 characters; outside that the Dataset is still emitted,
-    with a warning."""
+    """Outside Google's 50-5000 characters, the Dataset is still emitted, with a warning."""
     request = make_request(rf)
     publication.value = valid_base_meta(description="x" * length)
     publication.save()
@@ -2395,9 +2302,7 @@ def test_get_schema_org_json_no_warning_for_description_within_google_length_ran
     assert not any("character description" in call.args[0] for call in mock_logger.warning.call_args_list)
 
 
-# ---------------------------------------------------------------------------
-# get_citation_context
-# ---------------------------------------------------------------------------
+# --- get_citation_context ---
 
 
 def test_get_citation_context(rf, settings, publication):
@@ -2477,8 +2382,7 @@ def test_get_citation_context_keywords_list_is_joined(rf, settings, publication)
 
 @pytest.mark.parametrize("keywords", [["one", " two", "three ", "  "], " one,two ,  three, "])
 def test_get_citation_context_trims_keywords_in_json_ld_and_meta_tag(rf, settings, publication, keywords):
-    """Keywords are trimmed (and blanks dropped) the same way DataCite's `subjects` are, whether
-    stored as a list (the DPMP "tags" field, which can keep stray spaces) or as a string."""
+    """Keywords are trimmed and blanks dropped, as for DataCite, whether stored as a list or a string."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     request = make_request(rf)
     publication.value = valid_base_meta(keywords=keywords)
@@ -2521,13 +2425,8 @@ def test_get_citation_context_no_image_without_cover_image(rf, settings, publica
     assert "image" not in schema_org_json
 
 
-# ---------------------------------------------------------------------------
-# IndexView (via the Django test client)
-# ---------------------------------------------------------------------------
-#
-# These render the real landing page. unit_test_settings.py swaps the workbench index.html for its
-# index.j2 build template (see WORKBENCH_INDEX_TEMPLATE there), so they run with DEBUG off, as
-# production does.
+# --- IndexView (via the Django test client) ---
+# Renders the real page: unit_test_settings.py swaps in index.j2 (WORKBENCH_INDEX_TEMPLATE), so DEBUG stays off.
 
 
 def test_index_view_renders_publication(client, settings, publication):
@@ -2562,8 +2461,7 @@ def test_index_view_renders_visible_summary_inside_react_root(client, publicatio
 
 
 def test_index_view_summary_shows_apa_and_bibtex_citations(client, settings, publication):
-    """The APA citation is shown for readers, and the BibTeX entry the JSON-LD gives as citeAs is
-    shown with it, both HTML-escaped."""
+    """The APA citation and the `citeAs` BibTeX are shown, HTML-escaped."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     publication.value = valid_base_meta(title="Rocks & <pores>")
     publication.save()
@@ -2606,8 +2504,7 @@ def test_index_view_missing_publication_404s(client):
 def test_index_view_unpublished_publication_renders_noindex_without_metadata(
     mock_logger, mock_get_citation_context, client, publication
 ):
-    """A withdrawn publication's DOI still resolves to a page (not a 404), but one with no
-    citation/JSON-LD metadata and left noindex -- the same pages SitemapView leaves out."""
+    """A withdrawn publication's page still resolves, but noindex without citation/JSON-LD (as the sitemap omits)."""
     publication.is_published = False
     publication.save()
 
@@ -2642,8 +2539,7 @@ def test_index_view_revision_mismatch_logs_warning(mock_logger, client, settings
 @pytest.mark.parametrize("is_published", [True, False])
 @patch("portal.apps.public_data.views.logger")
 def test_index_view_future_revision_404s(mock_logger, client, publication, is_published):
-    """A version newer than the current one was never published, so there's nothing to redirect it
-    to -- whether or not the publication is withdrawn."""
+    """A never-published future version has nothing to redirect to, withdrawn or not."""
     publication.is_published = is_published
     publication.save()
 
@@ -2688,8 +2584,7 @@ def test_index_view_redirects_non_canonical_urls(client, publication, path_templ
 
 
 def test_index_view_canonical_url_names_current_versions_system(client, publication):
-    """A republish's landing page lives at its own `vN` system id, which the client app reads off
-    the URL to load that version's files -- the bare id is version 1's system."""
+    """A republish's page is at its `vN` id, which the client uses to load that version's files."""
     canonical_path = get_landing_page_path(publication.project_id, publication.version)
     assert canonical_path == f"/published-datasets/test.project.published.{publication.project_id}v3"
 
@@ -2733,8 +2628,7 @@ def test_index_view_unpublished_publication_is_not_redirected(client, publicatio
 )
 @patch("portal.apps.public_data.views.logger")
 def test_index_view_metadata_failure_is_not_redirected(mock_logger, client, publication, path_template):
-    """When the metadata fails to build there's no canonical URL to redirect to, so a
-    non-canonical URL renders the noindex shell where it's requested instead of 301ing."""
+    """When metadata fails to build there's no canonical URL, so the noindex shell renders without a 301."""
     publication.value = valid_base_meta(title=None)
     publication.save()
 
@@ -2751,8 +2645,7 @@ def test_index_view_metadata_failure_is_not_redirected(mock_logger, client, publ
     ["files/data/a%20b.csv", "cover-image", "archive.zip", "croissant.json", "croissant.json?x=1&y=2"],
 )
 def test_publication_routes_under_public_data_mount_redirect_to_published_datasets(client, suffix):
-    """The landing page links to these under /published-datasets/; the /public-data/ mount would
-    otherwise serve 200 duplicates of them."""
+    """These are linked under /published-datasets/; /public-data/ would serve 200 duplicates."""
     response = client.get(f"/public-data/test.project.published.test.project-1/{suffix}")
 
     assert response.status_code == 301
@@ -2761,8 +2654,7 @@ def test_publication_routes_under_public_data_mount_redirect_to_published_datase
 
 @pytest.mark.parametrize("prefix", [None, "", "https://cep.test/public-data", "https://cep.test/data/tapis/projects"])
 def test_other_portals_landing_pages_stay_under_public_data(client, settings, publication, prefix):
-    """A portal whose prefix doesn't point at /published-datasets -- which Camino doesn't route to
-    the portal -- keeps its landing pages, and every URL they link to, under /public-data/."""
+    """With a prefix not under /published-datasets (Camino doesn't route it), everything stays under /public-data/."""
     settings.PORTAL_PUBLICATION_DATACITE_URL_PREFIX = prefix
     path = "/public-data/test.project.published.test.project-1v3"
 
@@ -2809,8 +2701,7 @@ def test_unknown_path_under_a_project_id_404s(client, publication, path):
 @pytest.mark.parametrize("version_suffix", ["", "v3"])
 @pytest.mark.parametrize("trailing_slash", ["", "/"])
 def test_client_entity_pages_still_serve_the_app(client, publication, version_suffix, trailing_slash):
-    """The DPMP client's `:system/:entity_type/:entity_id` pages stay the noindex app shell,
-    without redirecting to the landing page."""
+    """DPMP's `:system/:entity_type/:entity_id` pages stay the noindex shell without redirecting."""
     path = f"/published-datasets/test.project.published.test.project-1{version_suffix}/sample/{ENTITY_ID}"
     response = client.get(path + trailing_slash)
 
@@ -2828,15 +2719,8 @@ def test_index_view_fallback_route_has_no_publication_context(client):
     assert "citation_context" not in response.context
 
 
-# ---------------------------------------------------------------------------
-# IndexView rendered HTML -- the actual served <head> tags, not just view context.
-#
-# get_schema_org_json/get_citation_context are unit-tested above in isolation, but nothing
-# confirms their output actually reaches the page: a wrong template variable name, a missing
-# `|safe`, or a broken block override in index.html/base.html would pass every test above while
-# silently breaking the SEO tags this feature exists to serve. These render the real template
-# (via the Django test client) and inspect response.content.
-# ---------------------------------------------------------------------------
+# --- IndexView rendered HTML ---
+# Checks the served <head>, catching template-variable, `|safe` or block-override bugs the unit tests above can't.
 
 
 def test_index_view_renders_json_ld_script_tag(client, settings, publication):
@@ -2853,9 +2737,8 @@ def test_index_view_renders_json_ld_script_tag(client, settings, publication):
 
 
 class _HeadParser(HTMLParser):
-    """Collects what a browser would see: <meta> tags by name/property, <title> text, the <h1>,
-    and the contents of each JSON-LD <script>. Like a browser, HTMLParser ends a <script> at the
-    first "</script", so text that broke out of the JSON-LD would show up as extra scripts here."""
+    """Collects <meta> tags, <title>, <h1> and each JSON-LD <script>. Like a browser, a <script> ends at the first
+    "</script", so a breakout shows up as extra scripts."""
 
     def __init__(self):
         super().__init__()
@@ -2886,8 +2769,7 @@ class _HeadParser(HTMLParser):
 
 
 def test_index_view_html_sensitive_metadata_stays_inside_its_tags(client, settings, publication):
-    """A title and description containing "</script>", quotes and "&" render end to end without
-    breaking out of the JSON-LD <script> or any <meta> attribute, and come back unchanged."""
+    """Text with "</script>", quotes and "&" can't break out of the JSON-LD or any <meta>, and round-trips."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     title = 'Rocks </script><script>alert("t")</script> "quoted" & more'
     description = f'{TEST_DESCRIPTION} </script><script>alert("d")</script> "quoted" & <b>bold</b>'
@@ -2918,9 +2800,8 @@ _TEMPLATE_BLOCKS = re.compile(r"{%\s*block\s+(\w+)\s*%}")
 
 
 def test_workbench_index_html_and_j2_share_index_base():
-    """Tests render index.j2 (unit_test_settings.py), but deployments render index.html. Both extend
-    index_base.html, which holds the head metadata, every block override and the server-rendered
-    summary, and index.html overrides only how the client app is loaded."""
+    """Tests render index.j2 but deployments render index.html; both extend index_base.html, which holds all the
+    metadata, and index.html only changes how the client loads."""
     j2 = (WORKBENCH_TEMPLATES / "index.j2").read_text()
     html = (WORKBENCH_TEMPLATES / "index.html").read_text()
     base = (WORKBENCH_TEMPLATES / "index_base.html").read_text()
@@ -2934,8 +2815,7 @@ def test_workbench_index_html_and_j2_share_index_base():
 
 
 def test_index_view_renders_deployed_index_html(client, settings, publication):
-    """The deployed index.html, rendered with a stand-in for the client build's index.html it
-    includes, serves the same landing-page metadata and summary as index.j2."""
+    """index.html, with a stub for the client build it includes, serves the same metadata as index.j2."""
     engine = deepcopy(settings.TEMPLATES[0])
     engine["OPTIONS"]["loaders"] = [
         ("django.template.loaders.locmem.Loader", {"index.html": "<!-- client build -->"}),
@@ -2969,8 +2849,7 @@ def test_index_view_renders_citation_and_dc_meta_tags(client, settings, publicat
 
 
 def test_index_view_follows_each_citation_author_with_the_publication_institution(client, publication):
-    """Highwire Press tags pair an institution with the citation_author just before it: the
-    publication-level institution, whatever the author's own."""
+    """Each citation_author is followed by the publication-level institution, whatever the author's own."""
     publication.value = valid_base_meta(
         institution=" University of Texas at Austin ",
         authors=[
@@ -3014,8 +2893,7 @@ def test_index_view_omits_publisher_tags_without_a_publisher(client, settings, p
 
 @pytest.mark.parametrize("overrides", [{"authors": []}, {"publicationDate": None}], ids=["no_authors", "no_date"])
 def test_index_view_omits_scholar_tags_without_authors_and_date(client, publication, overrides):
-    """Scholar requires at least one author and a publication date, so a partial citation_* set
-    isn't emitted. The Dublin Core tags and JSON-LD still are."""
+    """Scholar requires an author and a date, so no partial citation_* set; DC and JSON-LD still render."""
     publication.value = valid_base_meta(
         fileObjs=[{"type": "file", "name": "paper.pdf", "path": "/files/paper.pdf"}], **overrides
     )
@@ -3057,9 +2935,8 @@ def test_index_view_renders_title_and_description_from_publication(client, publi
 
 @pytest.mark.parametrize("on_publication_route", [True, False])
 def test_index_view_names_publisher_on_landing_pages_only(client, settings, publication, on_publication_route):
-    """A landing page's title suffix and og:site_name name the publisher; every app-shell page keeps
-    the plain "Workbench" title and the portal namespace as og:site_name. (The catalog page names the
-    publisher too -- see its own tests.)"""
+    """A landing page's title suffix and og:site_name name the publisher; app-shell pages keep "Workbench" and the
+    portal namespace."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     if on_publication_route:
         url = get_landing_page_path(publication.project_id, publication.version)
@@ -3109,8 +2986,7 @@ SHARE_CARD_META = re.compile(r'<meta (?:property="og:|name="twitter:)')
 
 
 def test_index_view_app_shell_keeps_default_head_unless_portal_opts_in(client, settings):
-    """Portals that don't set PORTAL_NOINDEX_APP_SHELL keep their own site description and get no
-    dataset-portal share-card tags on their app shell."""
+    """Without PORTAL_NOINDEX_APP_SHELL, the app shell keeps its description and gets no share-card tags."""
     settings.PORTAL_NOINDEX_APP_SHELL = False
     body = client.get("/public-data/").content.decode()
 
@@ -3143,7 +3019,7 @@ def test_index_view_app_shell_canonical_url_drops_query_string(client):
 
 
 def test_index_view_app_shell_keeps_default_canonical_unless_portal_opts_in(client, settings):
-    """Portals that don't set PORTAL_NOINDEX_APP_SHELL keep the request's full path as the canonical URL."""
+    """Without PORTAL_NOINDEX_APP_SHELL, the canonical URL is the full request path."""
     settings.PORTAL_NOINDEX_APP_SHELL = False
     body = client.get("/public-data/?utm_source=x&page=2").content.decode()
 
@@ -3165,8 +3041,7 @@ def test_index_view_landing_page_keeps_description_and_canonical_without_portal_
 def test_index_view_unindexable_publication_is_noindex_either_way(
     client, settings, publication, state, noindex_app_shell
 ):
-    """A withdrawn or mid-publish landing page stays noindex whether or not the portal opts its app
-    shell in, and carries exactly one robots tag."""
+    """A withdrawn or mid-publish page stays noindex either way, with exactly one robots tag."""
     settings.PORTAL_NOINDEX_APP_SHELL = noindex_app_shell
     if state == "withdrawn":
         publication.is_published = False
@@ -3181,8 +3056,7 @@ def test_index_view_unindexable_publication_is_noindex_either_way(
 
 @pytest.mark.parametrize("on_publication_route", [True, False])
 def test_index_view_head_values_have_no_surrounding_whitespace(client, publication, on_publication_route):
-    """The overridden blocks render inside <title> and meta `content` attributes, so template
-    indentation and newlines used to end up inside those values."""
+    """Block overrides render inside <title>/<meta content>, so stray template whitespace must not leak in."""
     if on_publication_route:
         url = get_landing_page_path(publication.project_id, publication.version)
     else:
@@ -3211,8 +3085,7 @@ def test_index_view_head_values_have_no_surrounding_whitespace(client, publicati
 
 
 def test_index_view_mid_publish_publication_is_noindex_without_metadata(client, publication):
-    """Until its files are in place and its DOI is findable, the page's file links and DOI wouldn't
-    resolve, so it's served like a withdrawn one: noindex, no JSON-LD or citation tags."""
+    """Until files and DOI are live, the page is served like a withdrawn one: noindex, no JSON-LD or citations."""
     publication.is_indexable = False
     publication.save()
 
@@ -3230,7 +3103,7 @@ def test_index_view_mid_publish_publication_is_noindex_without_metadata(client, 
     [("2024-05-01", ["2024-05-01"]), ("2024-05-01T12:30:00", ["2024-05-01"]), (None, [])],
 )
 def test_index_view_dc_date_only_when_publication_has_a_date(client, settings, publication_date, expected):
-    """DC.date is left out, rather than rendered as content="None", for a publication with no date."""
+    """DC.date is omitted, not content="None", when there's no date."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     pub = Publication.objects.create(
         project_id="test.project-1",
@@ -3279,9 +3152,7 @@ def test_index_view_omits_og_image_without_cover_image_configured(client, public
     assert card_match.group(1).strip() == "summary"
 
 
-# ---------------------------------------------------------------------------
-# SitemapView
-# ---------------------------------------------------------------------------
+# --- SitemapView ---
 
 
 def test_sitemap_view_served_ahead_of_published_datasets_catch_all(client, settings):
@@ -3340,9 +3211,8 @@ def test_sitemap_view_omits_mid_publish_publications(client, settings):
 
 
 def test_sitemap_view_is_well_formed_sitemap_protocol_xml(client, settings):
-    """Parse the body as XML (not substring checks): the catalog page comes first, with no
-    <lastmod>, then every <url> has an absolute, same-origin <loc> matching the landing page's
-    canonical URL and a W3C-datetime <lastmod>."""
+    """Parsed as XML: the catalog page first without <lastmod>, then each <url> with a same-origin canonical <loc>
+    and a W3C-datetime <lastmod>."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     settings.PORTAL_PUBLICATION_DATACITE_URL_PREFIX = "https://data.example.org/published-datasets"
     pubs = [
@@ -3384,8 +3254,7 @@ def test_sitemap_view_escapes_xml_special_characters_in_loc(client, settings):
 
 @patch("portal.apps.public_data.sitemap.logger")
 def test_sitemap_view_omits_and_logs_publications_whose_metadata_fails(mock_logger, client, settings):
-    """A publication IndexView would render noindex (its JSON-LD fails to build) mustn't be
-    submitted to crawlers via the sitemap, and the omission must be logged so it gets fixed."""
+    """A publication that IndexView renders noindex (broken JSON-LD) is left out of the sitemap and logged."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     Publication.objects.create(project_id="test.project-1", value=valid_base_meta(), tree={}, is_published=True)
     Publication.objects.create(
@@ -3405,9 +3274,7 @@ def test_sitemap_view_omits_and_logs_publications_whose_metadata_fails(mock_logg
 
 
 def test_sitemap_omitted_publication_is_noindex_on_its_landing_page(client, settings):
-    """The sitemap's omission rule and IndexView's noindex fallback have to agree -- confirm the
-    same broken publication really does render noindex, so the sitemap isn't dropping a page
-    that's actually indexable."""
+    """Confirms the omitted publication really renders noindex, so the two rules agree."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     pub = Publication.objects.create(
         project_id="test.project-2",
@@ -3425,8 +3292,7 @@ def test_sitemap_omitted_publication_is_noindex_on_its_landing_page(client, sett
 
 
 def test_publication_without_license_is_indexable_and_in_sitemap(client, settings):
-    """A missing license used to fail the whole page closed (noindex, no JSON-LD, out of the
-    sitemap). It's optional on the publish form, so it now only withholds the Croissant claim."""
+    """A missing license (optional on the form) only withholds the Croissant claim, not the whole page."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     pub = Publication.objects.create(
         project_id="test.project-2",
@@ -3450,7 +3316,7 @@ def test_publication_without_license_is_indexable_and_in_sitemap(client, setting
 
 
 def test_sitemap_view_lists_the_catalog_page_before_anything_is_published(client):
-    """So the sitemap is never empty (an empty <urlset> is invalid) on a portal with the catalog page."""
+    """The catalog page keeps the sitemap non-empty (an empty <urlset> is invalid)."""
     Publication.objects.create(project_id="test.project-1", value=valid_base_meta(), tree={}, is_indexable=False)
 
     response = client.get(reverse("sitemap"))
@@ -3462,8 +3328,7 @@ def test_sitemap_view_lists_the_catalog_page_before_anything_is_published(client
 
 @pytest.mark.parametrize("url_name,kwargs", [("sitemap", {}), ("sitemap_page", {"page": 1})])
 def test_sitemap_view_404s_when_nothing_is_listed(client, settings, url_name, kwargs):
-    """Without the catalog page (landing pages under /public-data/) and with nothing published, there's
-    no URL to list, and the protocol's schema has no valid empty sitemap."""
+    """Without the catalog page and with nothing published there's no valid sitemap to serve."""
     settings.PORTAL_PUBLICATION_DATACITE_URL_PREFIX = ""
     Publication.objects.create(project_id="test.project-1", value=valid_base_meta(), tree={}, is_indexable=False)
 
@@ -3500,7 +3365,7 @@ def test_sitemap_view_serves_cached_body_without_rebuilding(client, settings):
 
 
 def test_sitemap_view_caches_per_origin(client, settings):
-    """Each origin's <loc>s are cached separately, so one host's sitemap is never served on another."""
+    """<loc>s are cached per origin, so one host's sitemap is never served on another."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     Publication.objects.create(project_id="test.project-1", value=valid_base_meta(), tree={}, is_published=True)
 
@@ -3590,7 +3455,7 @@ def test_sitemap_index_lastmod_is_each_files_newest_lastmod(client, settings):
     lastmods = [
         element.findtext("sm:lastmod", namespaces=SITEMAP_NS) for element in root.findall("sm:sitemap", SITEMAP_NS)
     ]
-    # sitemap-1.xml holds the catalog page (no <lastmod>) and test.project-1; sitemap-2.xml the other two.
+    # sitemap-1.xml: catalog (no <lastmod>) and test.project-1; sitemap-2.xml: the other two.
     assert lastmods == ["2024-01-05T00:00:00+00:00", "2024-03-01T00:00:00+00:00"]
 
 
@@ -3616,8 +3481,7 @@ def test_sitemap_page_out_of_range_404s(client, settings, page):
 
 
 def test_sitemap_has_no_numbered_pages_under_the_limit(client, settings):
-    """Numbered files only exist once sitemap.xml is an index listing them; otherwise
-    sitemap-1.xml would be an unlisted duplicate of sitemap.xml."""
+    """Numbered files exist only when sitemap.xml is an index; otherwise sitemap-1.xml would duplicate it."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     _create_publications(2)
 
@@ -3639,9 +3503,7 @@ def test_sitemap_index_and_pages_share_one_cached_build(client, settings):
 
 
 def test_datacite_url_matches_landing_page_url_and_sitemap(client, settings):
-    """The DOI must resolve to the exact URL the landing page claims (canonical/JSON-LD `url`) and
-    the sitemap lists -- even when VANITY_BASE_URL falls back to a different, internal host, as it
-    does on DRP prod (_WH_BASE_URL)."""
+    """The DOI resolves to the page's canonical URL, even when VANITY_BASE_URL falls back to an internal host."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     settings.VANITY_BASE_URL = "https://prod.internal.example.org"
     settings.PORTAL_PUBLICATION_DATACITE_URL_PREFIX = "https://vanity.example.org/published-datasets"
@@ -3659,9 +3521,7 @@ def test_datacite_url_matches_landing_page_url_and_sitemap(client, settings):
     assert sitemap_locs == ["https://vanity.example.org/published-datasets/", datacite_url]
 
 
-# ---------------------------------------------------------------------------
-# Filenames with characters the file_download route used to reject (newlines)
-# ---------------------------------------------------------------------------
+# --- Filenames the file_download route used to reject (newlines) ---
 
 
 @pytest.mark.parametrize(
@@ -3669,9 +3529,8 @@ def test_datacite_url_matches_landing_page_url_and_sitemap(client, settings):
     ["new\nline.txt", "trailing-newline\n", "dir/sub dir/tab\there.txt", "back\\slash.txt", "plain.csv"],
 )
 def test_file_download_url_round_trips_any_filename(path):
-    """Every legal filename reverses to a URL that resolves back to file_download with the identical
-    path. With the old `.+` pattern a newline inside a name made reverse() raise, and a trailing
-    newline reversed to a URL that never resolved (a dead contentUrl)."""
+    """Every legal filename reverses to a URL resolving back to the same path. The old `.+` pattern made reverse()
+    raise on embedded newlines and produced dead URLs for trailing ones."""
     url = reverse("publications:file_download", kwargs={"project_id": "test.project-1", "path": path})
 
     match = resolve(unquote(url))
@@ -3681,8 +3540,7 @@ def test_file_download_url_round_trips_any_filename(path):
 
 
 def test_newline_filename_keeps_landing_page_indexable_with_json_ld(client, settings):
-    """Regression: one file whose name contains a newline used to fail the whole page's JSON-LD
-    (NoReverseMatch), leaving it noindex with no structured data and out of the sitemap."""
+    """One newline-named file used to break the whole page's JSON-LD (NoReverseMatch)."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     file_objs = [
         {"type": "file", "name": "data.csv", "path": "/data.csv", "sha256": "abc123"},
@@ -3707,9 +3565,7 @@ def test_newline_filename_keeps_landing_page_indexable_with_json_ld(client, sett
 
 
 def test_newline_filename_download_redirects_to_web_mirror(client, settings):
-    """The advertised contentUrl actually serves the file: the request resolves to file_download,
-    passes the allow-list, and redirects with the newline percent-encoded (no raw newline in the
-    Location header)."""
+    """The contentUrl works: it resolves, passes the allow-list and redirects with the newline percent-encoded."""
     settings.PORTAL_PROJECTS_PUBLISHED_WEB_BASE_URL = WEB_BASE_URL
     Publication.objects.create(
         project_id="test.project-1",
@@ -3735,12 +3591,12 @@ def test_newline_filename_download_streams_from_tapis_without_mirror(client, req
 
     assert response.status_code == 200
     assert b"".join(response.streaming_content) == b"bytes"
-    # Django encodes the non-quotable name as filename*= rather than putting a raw newline in a header.
+    # Django uses filename*= rather than a raw newline in the header.
     assert response["Content-Disposition"] == "attachment; filename*=utf-8''a%0Ab.bin"
 
 
 def test_undeclared_newline_path_is_still_404(client, settings, v1_publication):
-    """Accepting newlines in the route doesn't widen what's served: the allow-list still applies."""
+    """Allowing newlines doesn't widen the allow-list."""
     settings.PORTAL_PROJECTS_PUBLISHED_WEB_BASE_URL = WEB_BASE_URL
     url = reverse("publications:file_download", kwargs={"project_id": "test.project-1", "path": "data.csv\n"})
 
@@ -3749,8 +3605,7 @@ def test_undeclared_newline_path_is_still_404(client, settings, v1_publication):
 
 @patch("portal.apps.public_data.links.logger")
 def test_unreversible_file_is_skipped_not_fatal(mock_logger, rf, settings, publication):
-    """Guard for any future route change: a file whose URL can't be built is omitted -- from
-    distribution and as citation_pdf_url -- and logged, instead of failing the page's JSON-LD."""
+    """A file whose URL can't be built is omitted (from distribution and citation_pdf_url) and logged, not fatal."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     file_objs = [
         {"type": "file", "name": "bad.pdf", "path": "/bad.pdf"},
@@ -3774,17 +3629,12 @@ def test_unreversible_file_is_skipped_not_fatal(mock_logger, rf, settings, publi
     assert "bad.pdf" in mock_logger.warning.call_args.args[0]
 
 
-# ---------------------------------------------------------------------------
-# Croissant conformance (mlcroissant)
-# ---------------------------------------------------------------------------
+# --- Croissant conformance (mlcroissant) ---
 
 
 def test_get_schema_org_json_passes_mlcroissant_validation(rf, settings, publication, tmp_path):
-    """The document that claims Croissant 1.1 `conformsTo` validates with mlcroissant, MLCommons'
-    reference implementation, with no errors or warnings. mlcroissant is a dev dependency
-    (pyproject.toml), so this runs in CI; it's only skipped in an environment synced without the
-    dev group.
-    """
+    """The `conformsTo` document passes mlcroissant validation with no errors or warnings. Skipped only without the
+    dev dependency group."""
 
     mlc = pytest.importorskip("mlcroissant")
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
@@ -3818,15 +3668,13 @@ def test_get_schema_org_json_passes_mlcroissant_validation(rf, settings, publica
 
     jsonld_path = tmp_path / "croissant.json"
     jsonld_path.write_text(json.dumps(schema))
-    # Raises mlcroissant.ValidationError, listing every problem, if the document has errors.
+    # Raises mlcroissant.ValidationError on errors.
     issues = mlc.Dataset(jsonld=jsonld_path).metadata.ctx.issues
     assert not issues.errors
     assert not issues.warnings
 
 
-# ---------------------------------------------------------------------------
-# datePublished
-# ---------------------------------------------------------------------------
+# --- datePublished ---
 
 
 @pytest.mark.parametrize(
@@ -3839,7 +3687,7 @@ def test_get_schema_org_json_passes_mlcroissant_validation(rf, settings, publica
     ],
 )
 def test_get_schema_org_json_date_published_is_date_only(rf, settings, publication, stored, expected):
-    """datePublished is the date alone, the same date DataCite's Issued date is sent from."""
+    """datePublished is the date alone, as for DataCite's Issued date."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     publication.value = valid_base_meta(publicationDate=stored)
     publication.save()
@@ -3862,7 +3710,7 @@ def test_get_schema_org_json_date_published_reads_snake_case_key(rf, publication
 
 @patch("portal.apps.public_data.schema_org.logger")
 def test_get_schema_org_json_non_iso_date_published_is_passed_through_and_logged(mock_logger, rf, publication):
-    """An unrecognized date is kept rather than dropped, which would also withhold conformsTo."""
+    """An unrecognized date is kept (dropping it would withhold conformsTo)."""
     publication.value = valid_base_meta(publicationDate="October 2014")
     publication.save()
 
@@ -3873,9 +3721,7 @@ def test_get_schema_org_json_non_iso_date_published_is_passed_through_and_logged
     assert "isn't an ISO date: 'October 2014'" in mock_logger.warning.call_args.args[0]
 
 
-# ---------------------------------------------------------------------------
-# Catalog page (/published-datasets/)
-# ---------------------------------------------------------------------------
+# --- Catalog page (/published-datasets/) ---
 
 CATALOG_PATH = "/published-datasets/"
 
@@ -3968,7 +3814,7 @@ def test_catalog_page_without_datasets_is_still_indexable(client):
 @pytest.mark.parametrize(
     "prefix,path",
     [
-        # The /public-data/ mount's root is the client's Public Data view, not the catalog.
+        # The /public-data/ root is the client's Public Data view, not the catalog.
         ("/published-datasets", "/public-data/"),
         # Landing pages are canonical under /public-data/, so /published-datasets/ is just the app.
         ("", CATALOG_PATH),
@@ -3987,14 +3833,11 @@ def test_only_the_landing_mount_root_is_the_catalog(client, settings, prefix, pa
     assert ROBOTS_META.findall(response.content.decode()) == ["noindex, follow"]
 
 
-# ---------------------------------------------------------------------------
-# spatialCoverage / temporalCoverage
-# ---------------------------------------------------------------------------
+# --- spatialCoverage / temporalCoverage ---
 
 
 def sample_tree(*sample_values):
-    """A publication `tree` with the project root and one sample node per value, stored camelCase
-    as publish_project's _add_values_to_tree copies them in."""
+    """A `tree` with the root and one sample node per value, stored camelCase as publish_project does."""
 
     nodes = [{"id": "NODE_ROOT", "value": valid_base_meta()}]
     nodes += [
@@ -4093,16 +3936,14 @@ def test_get_iso_8601_coverage_rejects_non_iso_8601_text(text):
     assert _get_iso_8601_coverage(text) is None
 
 
-# ---------------------------------------------------------------------------
-# Sitemap: per-publication metadata cache
-# ---------------------------------------------------------------------------
+# --- Sitemap: per-publication metadata cache ---
 
 
 def test_sitemap_rebuild_only_builds_metadata_of_changed_publications(client, settings):
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     pubs = _create_publications(2)
     client.get(reverse("sitemap"))
-    # A later rebuild, once the entries' own cache has expired, after test.project-2 changed.
+    # Rebuild after the entries cache expires and test.project-2 changed.
     cache.delete("public_data:sitemap_entries:v2:http://testserver")
     Publication.objects.filter(pk=pubs[1].pk).update(last_updated=pubs[1].last_updated + timedelta(minutes=1))
 

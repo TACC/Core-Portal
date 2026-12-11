@@ -64,9 +64,7 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture(autouse=True)
 def _required_settings(settings):
-    # These custom PORTAL_* settings aren't defined anywhere in unit_test_settings.py (it's a
-    # standalone settings module, not layered on settings.py's getattr-with-default pattern),
-    # so accessing them un-overridden raises AttributeError.
+    # unit_test_settings.py doesn't define these custom settings, so un-overridden access raises AttributeError.
     settings.PORTAL_PROJECTS_REVIEW_SYSTEM_PREFIX = "test.project.review"
     settings.PORTAL_PROJECTS_ROOT_REVIEW_SYSTEM_NAME = "review.root.system"
     settings.PORTAL_PUBLICATION_REVIEWERS_GROUP_NAME = "publication-reviewers"
@@ -79,8 +77,7 @@ def _required_settings(settings):
 
 @pytest.fixture(autouse=True)
 def croissant_tasks(mocker):
-    """Patch queuing the static croissant.json tasks: Celery isn't eager in the unit test settings, so
-    the switch, checksum-load and mark-indexable steps would otherwise try to reach the broker."""
+    """Patch queuing the static croissant.json tasks; Celery isn't eager in tests, so they'd hit the broker."""
     return SimpleNamespace(
         write=mocker.patch.object(write_publication_croissant, "apply_async"),
         delete=mocker.patch.object(delete_publication_croissant, "apply_async"),
@@ -110,9 +107,7 @@ def create_project_graph(base_project, graph):
     )
 
 
-# ---------------------------------------------------------------------------
-# _transfer_files
-# ---------------------------------------------------------------------------
+# --- _transfer_files ---
 
 
 def test_transfer_files_filters_trash_and_builds_transfer_elements(mocker, settings):
@@ -138,9 +133,7 @@ def test_transfer_files_filters_trash_and_builds_transfer_elements(mocker, setti
     assert result == "transfer-result"
 
 
-# ---------------------------------------------------------------------------
-# _transfer_cover_image
-# ---------------------------------------------------------------------------
+# --- _transfer_cover_image ---
 
 
 def test_transfer_cover_image_returns_none_without_path(mocker):
@@ -168,9 +161,7 @@ def test_transfer_cover_image_builds_transfer_when_path_given(mocker):
     assert result is mock_transfer
 
 
-# ---------------------------------------------------------------------------
-# _check_transfer_status
-# ---------------------------------------------------------------------------
+# --- _check_transfer_status ---
 
 
 def test_check_transfer_status_returns_status():
@@ -180,9 +171,7 @@ def test_check_transfer_status_returns_status():
     service_client.files.getTransferTask.assert_called_once_with(transferTaskId="transfer-1")
 
 
-# ---------------------------------------------------------------------------
-# _add_values_to_tree
-# ---------------------------------------------------------------------------
+# --- _add_values_to_tree ---
 
 
 def test_add_values_to_tree_embeds_entity_values_and_clears_uuid(mocker):
@@ -203,9 +192,7 @@ def test_add_values_to_tree_embeds_entity_values_and_clears_uuid(mocker):
     assert result.nodes["NODE_ROOT"]["value"] == {"title": "Project"}
 
 
-# ---------------------------------------------------------------------------
-# publish_project_callback
-# ---------------------------------------------------------------------------
+# --- publish_project_callback ---
 
 
 def test_publish_project_callback_orchestrates_cleanup_share_and_queues_archive_job(mocker, settings):
@@ -227,8 +214,7 @@ def test_publish_project_callback_orchestrates_cleanup_share_and_queues_archive_
 
 
 def test_publish_project_callback_without_project_id_still_queues_archive_job(mocker):
-    """A transfer poll queued before the checksum step existed calls back without project_id/version
-    -- it must still finish publishing; submit_publication_archive_job then skips the checksum poll."""
+    """Polls queued before the checksum step (no project_id/version) still finish; the checksum poll is skipped."""
     mocker.patch(f"{DIR}.service_account")
     mocker.patch(f"{DIR}.update_and_cleanup_review_project")
     mock_switch = mocker.patch(f"{DIR}._switch_publication_to_version")
@@ -286,8 +272,7 @@ def test_publish_project_callback_leaves_page_unindexable_until_doi_is_findable(
 
 
 def test_publish_project_callback_without_project_id_leaves_doi_alone(mocker, settings):
-    """A transfer poll queued before this step existed belongs to a publish_project that already
-    made its DOI findable."""
+    """Polls queued before this step belong to a publish_project that already made the DOI findable."""
     settings.DEBUG = False
     mock_publish_doi = _mock_publish_project_callback_steps(mocker)
 
@@ -333,8 +318,7 @@ def test_publish_project_callback_for_a_superseded_version_leaves_doi_alone_but_
 
 
 def test_publish_project_callback_retry_after_cleanup_still_switches_publishes_and_archives(mocker, settings, caplog):
-    """A first attempt approved the request and deleted the review project, then failed (here,
-    making the system public). poll_tapis_file_transfer's retry must still finish publishing."""
+    """A retry after a first attempt approved and deleted the review project, then failed, still finishes."""
     settings.DEBUG = False
     mock_publish_doi = _mock_publish_project_callback_steps(mocker)
     mock_cleanup = mocker.patch(f"{DIR}.update_and_cleanup_review_project", wraps=update_and_cleanup_review_project)
@@ -379,9 +363,7 @@ def test_publish_project_callback_other_cleanup_errors_still_fail(mocker):
     mock_submit.assert_not_called()
 
 
-# ---------------------------------------------------------------------------
-# submit_publication_archive_job
-# ---------------------------------------------------------------------------
+# --- submit_publication_archive_job ---
 
 
 @pytest.fixture
@@ -390,8 +372,7 @@ def archive_app(settings):
 
 
 def test_submit_publication_archive_job_skips_without_archive_app(mocker, settings, caplog):
-    """With no archive app configured (local development) there's nothing to submit, so it neither
-    submits nor retries."""
+    """With no archive app configured (local dev), nothing is submitted or retried."""
     settings.PORTAL_PUBLICATION_ARCHIVE_APP_ID = ""
     mock_archive = mocker.patch(f"{DIR}.archive_publication_files")
     mock_poll = mocker.patch.object(poll_publication_archive_job, "apply_async")
@@ -430,8 +411,7 @@ def test_submit_publication_archive_job_without_project_id_skips_checksum_poll(m
 
 @pytest.mark.usefixtures("archive_app")
 def test_submit_publication_archive_job_retries_submission_with_backoff(mocker):
-    """Only the submission is retried -- not publish_project_callback, whose retry would queue the DOI
-    publish again."""
+    """Only the submission is retried, not the callback (which would queue the DOI publish again)."""
     error = RuntimeError("tapis down")
     mocker.patch(f"{DIR}.archive_publication_files", side_effect=error)
     mock_poll = mocker.patch.object(poll_publication_archive_job, "apply_async")
@@ -464,7 +444,7 @@ def test_submit_publication_archive_job_gives_up_after_max_retries_and_logs_reme
 
 @pytest.mark.usefixtures("archive_app")
 def test_submit_publication_archive_job_never_resubmits_when_checksum_poll_cant_be_queued(mocker, caplog):
-    """The job is already running: retrying would submit a second one for the same version."""
+    """The job is running; retrying would submit a duplicate."""
     mock_archive = mocker.patch(f"{DIR}.archive_publication_files", return_value=SimpleNamespace(uuid="job-1"))
     mocker.patch.object(poll_publication_archive_job, "apply_async", side_effect=RuntimeError("broker down"))
     mock_retry = mocker.patch.object(submit_publication_archive_job, "retry")
@@ -476,9 +456,7 @@ def test_submit_publication_archive_job_never_resubmits_when_checksum_poll_cant_
     assert "compute_publication_checksums --load-only test.project-1" in caplog.text
 
 
-# ---------------------------------------------------------------------------
-# _switch_publication_to_version
-# ---------------------------------------------------------------------------
+# --- _switch_publication_to_version ---
 
 
 def _create_published_version(settings, workspace_id, doi="10.5555/minted-doi", version=1):
@@ -510,8 +488,7 @@ def test_switch_publication_to_version_creates_first_publish_unindexable(mocker,
 def test_switch_publication_to_version_republish_keeps_is_indexable_and_clears_archive_checksum(
     mocker, settings, is_indexable
 ):
-    """An indexable page stays indexable: its DOI already resolves. v1's ZIP checksum doesn't
-    describe v2's ZIP; v2's is loaded once its archive job ends."""
+    """An indexable page stays indexable (its DOI resolves). v1's ZIP checksum is cleared; v2's loads later."""
     mocker.patch(f"{DIR}.index_publication")
     Publication.objects.create(
         project_id="test.project-1",
@@ -544,9 +521,7 @@ def test_switch_publication_to_version_never_goes_back_to_an_older_version(mocke
     assert "v3 is already live" in caplog.text
 
 
-# ---------------------------------------------------------------------------
-# publication_request_callback
-# ---------------------------------------------------------------------------
+# --- publication_request_callback ---
 
 
 def test_publication_request_callback_adds_reviewers_and_skips_emails_in_debug(mocker, settings):
@@ -590,9 +565,7 @@ def test_publication_request_callback_sends_emails_when_not_debug(mocker, settin
     mock_send_submitted.apply_async.assert_called_once_with(args=["review-sys"])
 
 
-# ---------------------------------------------------------------------------
-# upload_metadata_file
-# ---------------------------------------------------------------------------
+# --- upload_metadata_file ---
 
 
 def test_upload_metadata_file_creates_dir_and_inserts_file(mocker, settings):
@@ -611,9 +584,7 @@ def test_upload_metadata_file_creates_dir_and_inserts_file(mocker, settings):
     assert kwargs["path"] == "/archive/test.project-1/test.project-1_metadata.json"
 
 
-# ---------------------------------------------------------------------------
-# archive_publication_files
-# ---------------------------------------------------------------------------
+# --- archive_publication_files ---
 
 
 def test_archive_publication_files_submits_job(mocker, settings):
@@ -633,7 +604,7 @@ def test_archive_publication_files_submits_job(mocker, settings):
     assert env_vars["publishedRootDir"] == "/published/root"
     assert env_vars["projectId"] == "test.project-1"
     assert env_vars["ranchSystemId"] == settings.PORTAL_PUBLICATION_RANCH_SYSTEM_ID
-    # A normal publish runs the full archive: no checksumOnly, so older app versions are unaffected.
+    # A normal publish omits checksumOnly, so older app versions are unaffected.
     assert "checksumOnly" not in env_vars
 
 
@@ -644,8 +615,7 @@ def test_archive_publication_files_submits_job(mocker, settings):
 def test_archive_publication_files_hash_archive_only_with_checksum_only(
     mocker, settings, checksum_only, hash_archive, expected
 ):
-    """hashArchive asks a checksum-only job to hash the existing ZIP; a full run always hashes the
-    ZIP it builds, so it's never sent then."""
+    """hashArchive is only sent for checksum-only jobs; a full run always hashes the ZIP it builds."""
     settings.PORTAL_PUBLICATION_ARCHIVE_APP_VERSION = "0.0.3"
     client = mocker.patch(f"{DIR}.service_account").return_value
     client.systems.getSystem.return_value = SimpleNamespace(rootDir="/published/root")
@@ -672,8 +642,8 @@ def test_archive_publication_files_checksum_only_sets_env_var(mocker, settings):
 
 @pytest.mark.parametrize("app_version", ["0.0.2", "0.0.1", None, "latest"])
 def test_archive_publication_files_checksum_only_refuses_old_app(mocker, settings, app_version):
-    """An app older than 0.0.3 ignores checksumOnly and would re-run the full ZIP and Ranch transfer
-    -- for DRP-1149 alone an 89 GB archive -- so no job is submitted."""
+    """Apps before 0.0.3 ignore checksumOnly and would re-run the full ZIP and Ranch transfer, so nothing is
+    submitted."""
     settings.PORTAL_PUBLICATION_ARCHIVE_APP_VERSION = app_version
     client = mocker.patch(f"{DIR}.service_account").return_value
 
@@ -682,9 +652,7 @@ def test_archive_publication_files_checksum_only_refuses_old_app(mocker, setting
     client.jobs.submitJob.assert_not_called()
 
 
-# ---------------------------------------------------------------------------
-# publish_project
-# ---------------------------------------------------------------------------
+# --- publish_project ---
 
 
 def _setup_publish_project_fixtures(settings, project_id="test.project-1", existing_doi=None):
@@ -749,8 +717,7 @@ def test_publish_project_success_stores_version_and_updates_doi_but_leaves_publi
     mock_apply_async.assert_called_once()
     _, apply_kwargs = mock_apply_async.call_args
     assert apply_kwargs["args"] == ("transfer-uuid-1", False)
-    # Passed through poll_tapis_file_transfer to publish_project_callback, which queues the
-    # checksum task for exactly this publication version.
+    # Passed through to publish_project_callback, which queues the checksum task for this exact version.
     assert apply_kwargs["kwargs"]["project_id"] == "test.project-1"
     assert apply_kwargs["kwargs"]["version"] == 1
 
@@ -768,8 +735,7 @@ def _mock_republish_steps(mocker):
 
 
 def test_publish_project_republish_leaves_live_version_until_files_are_in_place(mocker, settings):
-    """The landing page, its file links, the sitemap and the DOI's URL stay on v1 while v2's files
-    transfer; publish_project_callback switches them once the transfer completes."""
+    """The landing page, file links, sitemap and DOI URL stay on v1 until the callback switches them post-transfer."""
     _setup_publish_project_fixtures(settings, existing_doi="10.5555/existing-doi")
     settings.DEBUG = False
     # v2's own published workspace, which create_publication_workspace makes before a republish.
@@ -783,15 +749,14 @@ def test_publish_project_republish_leaves_live_version_until_files_are_in_place(
 
     publication = Publication.objects.get(project_id="test.project-1")
     assert (publication.version, publication.value, publication.archive_sha256) == (1, {"title": "v1"}, H1)
-    # Nothing goes to DataCite yet, so the DOI keeps v1's URL and metadata until
-    # publish_publication_doi sends v2's.
+    # Nothing sent to DataCite yet; publish_publication_doi sends v2's metadata later.
     mock_upsert.assert_not_called()
     source_project_id = f"{settings.PORTAL_PROJECTS_SYSTEM_PREFIX}.test.project-1"
     assert ProjectMetadata.get_project_by_id(source_project_id).value["doi"] == "10.5555/existing-doi"
 
 
 def test_publish_project_debug_republish_still_updates_draft_doi_url(mocker, settings):
-    """Under DEBUG no DOI is made findable, so publish_publication_doi never moves the URL later."""
+    """Under DEBUG no DOI is made findable, so the URL is never moved later."""
     _setup_publish_project_fixtures(settings, existing_doi="10.5555/existing-doi")
     create_project(f"{settings.PORTAL_PROJECTS_PUBLISHED_SYSTEM_PREFIX}.test.project-1v2", value={"title": "v2"})
     mock_upsert = _mock_republish_steps(mocker)
@@ -813,8 +778,8 @@ def test_publish_project_first_publish_registers_url_with_new_doi(mocker, settin
 
 
 def test_publish_project_republish_keeps_original_publication_date(mocker, settings):
-    """A republish keeps the first publish's date everywhere it's stored, and DataCite's Issued
-    date is built from it too; only `version` (and Publication.last_updated) move on."""
+    """A republish keeps the first publish's date everywhere, including DataCite Issued; only `version` and
+    last_updated change."""
     fixtures = _setup_publish_project_fixtures(settings, existing_doi="10.5555/existing-doi")
     fixtures.source_project.value["publicationDate"] = "2024-01-15T12:00:00Z"
     fixtures.source_project.save()
@@ -842,8 +807,7 @@ def test_publish_project_republish_keeps_original_publication_date(mocker, setti
 
 
 def test_publish_project_republish_of_legacy_publication_keeps_its_first_publish_date(mocker, settings):
-    """A publication made before publicationDate was stored has none on its source project; its
-    existing Publication row's `created` is its first publish, not v2's system's `created`."""
+    """Without a stored publicationDate, the existing Publication row's `created` is used, not v2's system's."""
     _setup_publish_project_fixtures(settings, existing_doi="10.5555/existing-doi")
     v2_project = create_project(f"{settings.PORTAL_PROJECTS_PUBLISHED_SYSTEM_PREFIX}.test.project-1v2", value={})
     first_published = datetime.datetime(2019, 3, 4, 5, 6, tzinfo=datetime.UTC)
@@ -880,7 +844,7 @@ def test_publish_project_reuses_existing_doi(mocker, settings):
 
 
 def test_publish_project_debug_reuses_doi_under_another_prefix_without_updating_it(mocker, settings, caplog):
-    """pprd's copied data carries prod DOIs, which its test-API DataCite account can't update."""
+    """pprd's copied data has prod DOIs, which pprd's DataCite account can't update."""
     fixtures = _setup_publish_project_fixtures(settings, existing_doi="10.5555/existing-doi")
     settings.PORTAL_PUBLICATION_DATACITE_SHOULDER = "10.99999"
     mock_datacite_json = mocker.patch(f"{DIR}.get_datacite_json")
@@ -916,8 +880,7 @@ def test_publish_project_datacite_mint_failure_raises_and_rolls_back(mocker, set
 def test_publish_project_debug_false_schedules_emails_but_leaves_doi_to_transfer_callback(
     mocker, settings, django_capture_on_commit_callbacks
 ):
-    """The DOI isn't made findable here: publish_project_callback does that after the files have
-    been transferred."""
+    """The DOI isn't made findable here; publish_project_callback does that after transfer."""
     _setup_publish_project_fixtures(settings)
     settings.DEBUG = False
 
@@ -946,8 +909,7 @@ def test_publish_project_debug_false_schedules_emails_but_leaves_doi_to_transfer
 def test_publish_project_queues_transfer_poll_and_emails_only_on_commit(
     mocker, settings, django_capture_on_commit_callbacks
 ):
-    """Nothing is queued while the transaction is open: the transfer callback reads the committed
-    Publication row, so it must not run before that row exists."""
+    """Nothing is queued inside the transaction; the callback reads the committed Publication row."""
     _setup_publish_project_fixtures(settings)
     settings.DEBUG = False
 
@@ -981,9 +943,8 @@ def test_publish_project_queues_transfer_poll_and_emails_only_on_commit(
 def test_publish_project_failure_after_mint_rolls_back_and_never_publishes_doi(
     mocker, settings, django_capture_on_commit_callbacks
 ):
-    """A step after the mint fails: the publish rolls back and the DOI is never made findable (it
-    would resolve to a 404), but the draft DOI is kept on the source project, so the retry reuses
-    that draft instead of minting a second one. publish_publication_doi sends its metadata later."""
+    """A post-mint failure rolls back without making the DOI findable (it would 404), but keeps the draft DOI on
+    the source project so the retry reuses it."""
     fixtures = _setup_publish_project_fixtures(settings)
     settings.DEBUG = False
 
@@ -1007,7 +968,7 @@ def test_publish_project_failure_after_mint_rolls_back_and_never_publishes_doi(
     with pytest.raises(RuntimeError, match="tapis down"):
         publish_project(project_id="test.project-1", version=1)
 
-    # Only the first attempt called DataCite: the retry found the draft DOI and minted nothing.
+    # Only the first attempt called DataCite; the retry reused the draft.
     mock_upsert.assert_called_once()
     assert mock_upsert.call_args.kwargs["doi"] is None
     source_project.refresh_from_db()
@@ -1044,21 +1005,21 @@ def test_publish_publication_doi_makes_doi_findable_and_page_indexable(mocker):
 
     publish_publication_doi("test.project-1", "10.5555/minted-doi", version=2)
 
-    # v2's metadata and landing-page URL reach DataCite together, now that v2's files are in place.
+    # v2's metadata and URL reach DataCite together, after its files are in place.
     graph, project_id, version = mock_datacite_json.call_args.args
     assert (graph.nodes["NODE_ROOT"]["value"]["title"], project_id, version) == ("v2", "test.project-1", 2)
     mock_publish.assert_called_once_with("10.5555/minted-doi", url=None, metadata=metadata)
     mock_retry.assert_not_called()
     publication = Publication.objects.get(project_id="test.project-1")
     assert publication.is_indexable
-    # Not a content change, so the sitemap's <lastmod> stays put.
+    # Not a content change, so <lastmod> is unchanged.
     assert publication.last_updated == last_updated
 
 
 @pytest.mark.parametrize(
     "publication",
     [
-        {"version": 3},  # republished since: v3's own files may not be in place yet
+        {"version": 3},  # republished since; v3's files may not be in place
         {"version": 2, "is_published": False},  # withdrawn meanwhile
     ],
 )
@@ -1098,7 +1059,7 @@ def test_publish_publication_doi_for_a_superseded_version_leaves_doi_url_alone(m
 
 
 def test_publish_publication_doi_still_moves_url_when_metadata_fails_to_build(mocker, caplog):
-    """Making the DOI findable at the live version matters more than refreshing its metadata."""
+    """Making the DOI findable matters more than refreshing its metadata."""
     Publication.objects.create(project_id="test.project-1", version=2, value={}, tree={}, is_indexable=False)
     mocker.patch(f"{DIR}.get_datacite_json", side_effect=KeyError("projectId"))
     mocker.patch(f"{DIR}.get_datacite_url", return_value="https://example.org/v2")
@@ -1112,8 +1073,7 @@ def test_publish_publication_doi_still_moves_url_when_metadata_fails_to_build(mo
 
 
 def test_publish_publication_doi_under_another_prefix_marks_page_indexable_without_datacite(mocker, settings, caplog):
-    """A DOI this portal's DataCite account can't update (e.g. a prod DOI in pprd's copied data) is
-    left alone rather than retried, and the page becomes indexable as it would under DEBUG."""
+    """A DOI the account can't update (e.g. prod's in pprd) is skipped, not retried; the page becomes indexable."""
     settings.PORTAL_PUBLICATION_DATACITE_SHOULDER = "10.99999"
     Publication.objects.create(project_id="test.project-1", version=2, value={}, tree={}, is_indexable=False)
     mock_publish = mocker.patch(f"{DIR}.publish_datacite_doi")
@@ -1152,7 +1112,7 @@ def test_publish_publication_doi_retries_with_backoff_and_logs_remedy(mocker):
 
 
 def test_record_minted_doi_logs_instead_of_raising(mocker, caplog):
-    """Raising here would replace the exception that actually failed the publish."""
+    """Raising would mask the exception that failed the publish."""
     mocker.patch.object(ProjectMetadata, "get_project_by_id", side_effect=RuntimeError("db down"))
 
     _record_minted_doi("test.project.test.project-1", "10.5555/minted-doi")
@@ -1161,8 +1121,7 @@ def test_record_minted_doi_logs_instead_of_raising(mocker, caplog):
 
 
 def test_publish_project_stores_full_graph_on_published_system(mocker, settings):
-    """publish_project_callback builds the Publication row from this graph, so it has to carry the
-    doi and version publish_project adds."""
+    """The callback builds the Publication row from this graph, so it must carry the added doi and version."""
     fixtures = _setup_publish_project_fixtures(settings)
 
     mocker.patch(f"{DIR}.get_datacite_json", return_value={"titles": []})
@@ -1180,9 +1139,7 @@ def test_publish_project_stores_full_graph_on_published_system(mocker, settings)
     assert fixtures.published_project.project_graph.value == persisted_graph.value
 
 
-# ---------------------------------------------------------------------------
-# copy_graph_and_files_for_review_system
-# ---------------------------------------------------------------------------
+# --- copy_graph_and_files_for_review_system ---
 
 
 def test_copy_graph_and_files_for_review_system(mocker):
@@ -1210,9 +1167,7 @@ def test_copy_graph_and_files_for_review_system(mocker):
     assert apply_kwargs["args"] == ("transfer-uuid-5", True)
 
 
-# ---------------------------------------------------------------------------
-# poll_tapis_file_transfer
-# ---------------------------------------------------------------------------
+# --- poll_tapis_file_transfer ---
 
 
 @pytest.mark.parametrize("status", ["PENDING", "IN_PROGRESS"])
@@ -1270,9 +1225,7 @@ def test_poll_tapis_file_transfer_callback_exception_triggers_retry(mocker):
     mock_retry.assert_called_once()
 
 
-# ---------------------------------------------------------------------------
-# update_and_cleanup_review_project
-# ---------------------------------------------------------------------------
+# --- update_and_cleanup_review_project ---
 
 
 def test_update_and_cleanup_review_project_removes_reviewers_and_deletes_project(mocker, settings):
@@ -1304,9 +1257,7 @@ def test_update_and_cleanup_review_project_removes_reviewers_and_deletes_project
     assert not ProjectMetadata.objects.filter(name=constants.PROJECT_GRAPH, base_project_id=review_project.pk).exists()
 
 
-# ---------------------------------------------------------------------------
-# get_project_user_emails / get_reviewer_emails
-# ---------------------------------------------------------------------------
+# --- get_project_user_emails / get_reviewer_emails ---
 
 
 def test_get_project_user_emails_filters_out_missing_emails():
@@ -1339,9 +1290,7 @@ def test_get_reviewer_emails_filters_out_missing_emails(settings):
     assert not_a_reviewer.email not in emails
 
 
-# ---------------------------------------------------------------------------
-# Email tasks (smoke coverage)
-# ---------------------------------------------------------------------------
+# --- Email tasks (smoke coverage) ---
 
 
 def test_send_publication_accepted_email_to_authors(mocker):
@@ -1421,9 +1370,7 @@ def test_send_publication_submitted_for_review_email_to_reviewers_no_recipients(
     mock_send_mail.assert_not_called()
 
 
-# ---------------------------------------------------------------------------
-# sha256 manifest: _parse_sha256_manifest / _read_sha256_manifest
-# ---------------------------------------------------------------------------
+# --- sha256 manifest: _parse_sha256_manifest / _read_sha256_manifest ---
 
 
 H1 = "a" * 64
@@ -1432,8 +1379,7 @@ H3 = "c" * 64
 
 
 def test_parse_sha256_manifest_maps_paths_relative_to_workspace():
-    """Lines are `sha256sum` output for paths under the published root; the `{workspace}/` prefix is
-    removed so keys match FileObj paths on that version's published system."""
+    """The `{workspace}/` prefix is stripped so keys match FileObj paths on the version's system."""
     manifest = "\n".join(
         [
             f"{H1}  DRP-1149/Mount Gambier Limestone/Greyscale Stack .TIF/scan.tif",
@@ -1453,13 +1399,12 @@ def test_parse_sha256_manifest_maps_paths_relative_to_workspace():
 
 
 def test_parse_sha256_manifest_unescapes_gnu_escaped_paths():
-    """GNU sha256sum prefixes a line with a backslash and escapes the path when it contains a
-    backslash or newline."""
+    """GNU sha256sum prefixes a backslash and escapes paths containing a backslash or newline."""
     manifest = "\n".join(
         [
             "\\" + H1 + "  DRP-1149/back\\\\slash.txt",
             "\\" + H2 + "  DRP-1149/new\\nline.txt",
-            f"{H3}  DRP-1149/odd\x0bchar.txt",  # legal filename char splitlines() would break on
+            f"{H3}  DRP-1149/odd\x0bchar.txt",  # legal filename char that splitlines() splits on
         ]
     )
 
@@ -1486,9 +1431,7 @@ def test_read_sha256_manifest_returns_none_when_missing(mocker):
     assert _read_sha256_manifest("DRP-1149") is None
 
 
-# ---------------------------------------------------------------------------
-# ZIP checksum: _read_archive_checksum
-# ---------------------------------------------------------------------------
+# --- ZIP checksum: _read_archive_checksum ---
 
 
 def test_read_archive_checksum_reads_sha256_file_and_zip_size(mocker, settings):
@@ -1541,9 +1484,7 @@ def test_read_archive_checksum_rejects_anything_but_one_line_for_that_zip(mocker
     assert _read_archive_checksum("DRP-1149") is None
 
 
-# ---------------------------------------------------------------------------
-# load_publication_file_checksums
-# ---------------------------------------------------------------------------
+# --- load_publication_file_checksums ---
 
 
 def node_link_tree(*entity_file_objs):
@@ -1561,23 +1502,20 @@ def node_link_tree(*entity_file_objs):
 
 @pytest.fixture
 def mock_archive_checksum(mocker):
-    """Patch the ZIP checksum fetch; set `.return_value` to (sha256, size). Defaults to None, no
-    ZIP checksum."""
+    """Patch the ZIP checksum fetch; `.return_value` is (sha256, size), default None."""
     return mocker.patch(f"{DIR}._read_archive_checksum", return_value=None)
 
 
 @pytest.fixture
 def mock_columns(mocker):
-    """Patch the columns manifest fetch; set `.return_value` to the parsed {path: columns} mapping.
-    Defaults to None, no columns manifest."""
+    """Patch the columns manifest fetch; `.return_value` is {path: columns}, default None."""
     return mocker.patch(f"{DIR}._read_columns_manifest", return_value=None)
 
 
 @pytest.fixture
 def mock_manifest(mocker, mock_archive_checksum, mock_columns):
-    """Patch the manifest fetch; set `.return_value` to the parsed {path: sha256} mapping. The ZIP
-    checksum and columns fetches are patched too (mock_archive_checksum, mock_columns), so no test
-    reaches Tapis."""
+    """Patch the manifest fetch; `.return_value` is {path: sha256}. ZIP and columns fetches are patched too, so
+    nothing reaches Tapis."""
     return mocker.patch(f"{DIR}._read_sha256_manifest")
 
 
@@ -1623,7 +1561,7 @@ def test_load_publication_file_checksums_reads_republished_versions_manifest(moc
 
 
 def test_load_publication_file_checksums_manifest_replaces_stale_hash(mock_manifest):
-    """The manifest was computed from the files actually on the published system, so it wins."""
+    """The manifest reflects the files actually published, so it wins."""
     Publication.objects.create(
         project_id="test.project-1",
         version=1,
@@ -1638,8 +1576,7 @@ def test_load_publication_file_checksums_manifest_replaces_stale_hash(mock_manif
 
 
 def test_load_publication_file_checksums_skips_save_when_hashes_unchanged(mocker, mock_manifest):
-    """Re-loading the same manifest (e.g. a backfill rerun) mustn't save -- that would bump
-    last_updated, and with it the landing page's dateModified and the sitemap's <lastmod>."""
+    """Reloading the same manifest mustn't save, which would bump last_updated (dateModified and <lastmod>)."""
     Publication.objects.create(
         project_id="test.project-1",
         version=1,
@@ -1775,8 +1712,7 @@ def test_load_publication_file_checksums_discards_archive_checksum_after_republi
 
 
 def test_load_publication_file_checksums_discards_manifest_after_republish(mock_manifest):
-    """A manifest describes one version's files: if the publication was republished before it was
-    loaded, it isn't attached to the new version's file objects."""
+    """A manifest loaded after a republish isn't attached to the new version's files."""
     Publication.objects.create(
         project_id="test.project-1",
         version=2,
@@ -1791,9 +1727,7 @@ def test_load_publication_file_checksums_discards_manifest_after_republish(mock_
     assert "sha256" not in Publication.objects.get(project_id="test.project-1").value["fileObjs"][0]
 
 
-# ---------------------------------------------------------------------------
-# poll_publication_archive_job
-# ---------------------------------------------------------------------------
+# --- poll_publication_archive_job ---
 
 
 @pytest.fixture
@@ -1817,8 +1751,7 @@ def test_poll_publication_archive_job_reschedules_until_terminal(mocker, job_sta
 
 @pytest.mark.parametrize("status", ["FINISHED", "FAILED", "CANCELLED"])
 def test_poll_publication_archive_job_loads_manifest_on_any_terminal_state(mocker, job_status, status):
-    """The manifest is only written when every file hashed, so it's trustworthy even when a later
-    step of the job (ZIP, Ranch transfer) failed -- it's loaded whatever the final status."""
+    """The manifest is complete whenever written, so it's loaded whatever the job's final status."""
     job_status.return_value = SimpleNamespace(status=status)
     mock_load = mocker.patch(f"{DIR}.load_publication_file_checksums")
     mock_reschedule = mocker.patch.object(poll_publication_archive_job, "apply_async")
@@ -1851,14 +1784,11 @@ def test_poll_publication_archive_job_gives_up_after_max_polls(mocker, job_statu
     assert "compute_publication_checksums --load-only test.project-1" in mock_logger.error.call_args.args[0]
 
 
-# ---------------------------------------------------------------------------
-# End to end with public_data/schema_org.py
-# ---------------------------------------------------------------------------
+# --- End to end with public_data/schema_org.py ---
 
 
 def test_loaded_checksums_make_landing_page_croissant_conformant(mocker, rf, settings):
-    """Once the archive job's manifest is loaded, the schema.org Dataset carries each file's sha256
-    in `distribution` and claims Croissant conformance again."""
+    """With the manifest loaded, `distribution` carries sha256s and Croissant conformance is claimed."""
     from portal.apps.public_data.schema_org import get_schema_org_json
 
     settings.PORTAL_PUBLICATION_DATACITE_URL_PREFIX = ""
@@ -1885,9 +1815,7 @@ def test_loaded_checksums_make_landing_page_croissant_conformant(mocker, rf, set
     assert schema["conformsTo"] == "http://mlcommons.org/croissant/1.1"
 
 
-# ---------------------------------------------------------------------------
-# Static croissant.json on the web mirror
-# ---------------------------------------------------------------------------
+# --- Static croissant.json on the web mirror ---
 
 WEB_BASE_URL = "https://web.corral.example.org/published"
 
@@ -1901,7 +1829,7 @@ def croissant_settings(settings):
 
 
 def _create_conformant_publication(version=1, **kwargs):
-    """A published, indexable publication whose every file is hashed, so its JSON-LD claims Croissant."""
+    """Published, indexable, and fully hashed, so its JSON-LD claims Croissant."""
     meta = {
         "title": "T",
         "description": "D",
@@ -2125,9 +2053,7 @@ def test_switch_publication_to_version_first_publish_removes_nothing(mocker, set
     croissant_tasks.delete.assert_not_called()
 
 
-# ---------------------------------------------------------------------------
-# CSV/TSV columns manifest
-# ---------------------------------------------------------------------------
+# --- CSV/TSV columns manifest ---
 
 
 def columns_line(path, header):

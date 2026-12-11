@@ -17,27 +17,21 @@ from portal.apps.publications.models import Publication
 
 
 class Command(BaseCommand):
-    """Report published datasets that are missing from search, or whose landing page doesn't claim
-    Croissant conformance, and the command that fixes each. Changes nothing.
+    """Report published datasets missing from search or without a Croissant claim, and each fix. Changes nothing.
 
-    These problems are otherwise only logged as they happen: a first publish whose DOI never became
-    findable stays noindex and out of the sitemap, a publication whose metadata fails to build is
-    served without JSON-LD, and files without a checksum withhold `conformsTo`.
+    Otherwise these are only logged as they happen: a DOI that never became findable (noindex, out of the
+    sitemap), metadata that fails to build (no JSON-LD), and unhashed files (no `conformsTo`).
 
     Examples:
 
         Report every published publication:
-
         >>> ./manage.py report_publication_indexing
 
         Only those with a problem:
-
         >>> ./manage.py report_publication_indexing --problems-only
 
         Specific publications, treating any not indexable after 2 hours as stuck:
-
         >>> ./manage.py report_publication_indexing DRP-1149 DRP-1152 --stuck-hours 2
-
     """
 
     help = "Report published datasets missing from search or Croissant conformance, and how to fix each."
@@ -61,7 +55,7 @@ class Command(BaseCommand):
             if missing:
                 raise CommandError(f"No published publication found for: {', '.join(missing)}")
 
-        # Landing-page URLs are built outside a request here, which needs a configured origin.
+        # Building URLs outside a request needs a configured origin.
         try:
             get_publication_origin(None)
         except ValueError as e:

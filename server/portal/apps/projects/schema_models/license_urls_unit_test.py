@@ -56,8 +56,7 @@ def test_resolve_license_spdx_id_returns_none_without_known_id(license_value):
 
 
 def test_every_spdx_id_has_a_license_url():
-    """An SPDX id for a label LICENSE_URLS doesn't map would never be reached by DataCite's
-    rightsList, which needs the URL first."""
+    """SPDX ids require a URL mapping too, since rightsList needs the URL first."""
     assert set(LICENSE_SPDX_IDS) <= set(LICENSE_URLS)
 
 

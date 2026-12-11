@@ -24,7 +24,7 @@ describe('PublishedDatasetsBrowse', () => {
           publications: [
             publication('drp.project.published.DRP-1', 'Live dataset', true),
             publication('drp.project.published.DRP-2', 'In progress', false),
-            // Listings from before the flag existed are still shown.
+            // Listings predating the flag are still shown.
             publication('drp.project.published.DRP-3', 'Unflagged dataset'),
           ],
         },

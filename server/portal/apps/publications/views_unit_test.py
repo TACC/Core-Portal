@@ -19,8 +19,7 @@ pytestmark = pytest.mark.django_db
 
 
 def test_publication_listing_flags_whether_each_publication_is_indexable(client, authenticated_user):
-    """The listing keeps a first publish that's still in progress, for the workbench, but flags it so
-    DPMP's public Browse page can leave it out (PublishedDatasetsBrowse.jsx)."""
+    """An in-progress first publish is listed (for the workbench) but flagged, so DPMP's Browse page can hide it."""
     Publication.objects.create(project_id="test.project-1", value={"projectId": "p1"}, tree={})
     Publication.objects.create(project_id="test.project-2", value={"projectId": "p2"}, tree={}, is_indexable=False)
 
@@ -42,7 +41,7 @@ def mock_version_steps(mocker):
 
 @pytest.mark.parametrize(
     "current_version,workspace_id",
-    # Version 1 has no suffix (see publications/utils.py), so the first republish is the first "v" one.
+    # Version 1 has no suffix, so the first republish is the first "v" one.
     [(1, "test.project-1v2"), (2, "test.project-1v3")],
 )
 @pytest.mark.parametrize(
@@ -52,8 +51,7 @@ def mock_version_steps(mocker):
 def test_publication_version_view_publishes_next_version_to_its_own_workspace(
     client, authenticated_user, mock_version_steps, current_version, workspace_id, full_project_id, is_review
 ):
-    """A new version gets the workspace id get_published_workspace_id gives it -- the same one
-    publish_project and the landing page's file routes derive from Publication.version."""
+    """A new version gets get_published_workspace_id's id, as used by publish_project and the file routes."""
     mock_create_workspace, mock_publish = mock_version_steps
     Publication.objects.create(project_id="test.project-1", version=current_version, value={}, tree={})
 
@@ -100,7 +98,7 @@ _LICENSE_REQUIRED_FORMS = {
     "EDIT_PROJECT_ADDON": {"form_fields": [{"name": "license", "type": "select", "validation": {"required": True}}]}
 }
 
-# (URL name, request body) for each view that submits, publishes or republishes a project.
+# (URL name, body) for each submit/publish/republish view.
 _PUBLISH_REQUESTS = [
     ("publication_request", {"project_id": "test.project.test.project-1", "authors": []}),
     ("publication_publish", {"project_id": "test.project.review.test.project-1", "is_review_project": True}),
@@ -110,8 +108,7 @@ _PUBLISH_REQUESTS = [
 
 @pytest.fixture
 def mock_publish_steps(mocker):
-    """Mocks everything the three views do around the license check, and returns the mock that
-    reads a project's metadata plus the workspace and publish mocks the check has to come before."""
+    """Mock the views' work around the license check; returns the metadata mock and the mocks it must precede."""
     mocker.patch(f"{DIR}.get_project_for_user")
     mocker.patch(f"{DIR}.copy_graph_and_files_for_review_system.apply_async")
     Publication.objects.create(project_id="test.project-1", version=1, value={}, tree={})
@@ -131,8 +128,8 @@ def _post(client, url_name, body):
 def test_publication_views_refuse_a_project_without_a_required_license(
     client, authenticated_user, settings, mock_publish_steps, url_name, body, license_value
 ):
-    """With the portal's form requiring a license, a project without one is refused with a 400 before
-    any workspace is created or publish task queued -- the same check the client's publish wizard makes."""
+    """When the form requires a license, a project without one gets a 400 before any workspace or task, matching the
+    client."""
     settings.FORMS = _LICENSE_REQUIRED_FORMS
     mock_get_project, mock_create_workspace, mock_publish = mock_publish_steps
     mock_get_project.return_value = SimpleNamespace(value={"license": license_value})
@@ -141,8 +138,7 @@ def test_publication_views_refuse_a_project_without_a_required_license(
 
     assert response.status_code == 400
     assert response.json()["message"] == "License is required"
-    # The metadata checked is what gets published: the source project's on submission, the review
-    # project's on publish and republish.
+    # The metadata that gets published: the source project's on submit, the review project's otherwise.
     checked_system = (
         "test.project.test.project-1" if url_name == "publication_request" else "test.project.review.test.project-1"
     )
@@ -169,8 +165,7 @@ def test_publication_views_allow_a_project_with_a_required_license(
 def test_publication_views_publish_without_a_license_when_the_form_doesnt_require_one(
     client, authenticated_user, settings, mock_publish_steps, url_name, body
 ):
-    """Other portals' forms don't require a license, so they publish without one as before and the
-    project isn't read for it."""
+    """Portals not requiring a license publish without one, and the project isn't read."""
     settings.FORMS = {"EDIT_PROJECT_ADDON": {"form_fields": [{"name": "license", "type": "select"}]}}
     mock_get_project, mock_create_workspace, _ = mock_publish_steps
     mock_get_project.return_value = SimpleNamespace(value={})
@@ -187,7 +182,7 @@ def test_publication_views_publish_without_a_license_when_the_form_doesnt_requir
 def test_publication_views_leave_a_missing_project_to_their_own_handling(
     client, authenticated_user, settings, mock_publish_steps, url_name, body
 ):
-    """The license check doesn't turn a missing project into a "License is required" error."""
+    """A missing project isn't reported as "License is required"."""
     settings.FORMS = _LICENSE_REQUIRED_FORMS
     mock_get_project, mock_create_workspace, _ = mock_publish_steps
     mock_get_project.side_effect = ProjectMetadata.DoesNotExist

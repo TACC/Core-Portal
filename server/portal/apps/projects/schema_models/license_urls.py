@@ -1,28 +1,17 @@
-"""Canonical license-deed URLs for the publish form's fixed license `select`
-field.
-
-Shared between public_data/schema_org.py (schema.org/Croissant `license`) and
-projects/workspace_operations/datacite_operations.py (DataCite `rightsList`)
-so both resolve a publication's stored license selection to the same
-canonical URL instead of maintaining two independently-drifting copies of
-this mapping.
+"""Canonical license-deed URLs for the publish form's license `select`, shared by schema.org/Croissant `license`
+and DataCite `rightsList` so they can't drift.
 """
 
 from django.conf import settings
 
-# License-deed URLs for the labels the publish form's license `select` offers on DPMP (its
-# settings_forms.py, in Core-Portal-Deployments). schema.org/Croissant and DataCite want a URL, not
-# a label. Other portals add labels with PORTAL_PUBLICATION_LICENSE_URLS (and _SPDX_IDS); a label
-# with no URL is logged and left out (schema_org.py's _get_license, datacite_operations.py's
-# _get_rights_list).
+# Deed URLs for DPMP's form labels (schema.org/Croissant and DataCite need URLs). Other portals add labels via
+# PORTAL_PUBLICATION_LICENSE_URLS (and _SPDX_IDS); unmapped labels are logged and omitted.
 LICENSE_URLS = {
     "ODC-BY 1.0": "https://opendatacommons.org/licenses/by/1-0/",
     "CC BY 4.0": "https://creativecommons.org/licenses/by/4.0/",
 }
 
-# SPDX License List identifiers (https://spdx.org/licenses/) for the same
-# labels, for DataCite's `rightsIdentifier` (with rightsIdentifierScheme
-# "SPDX"). Optional: a label with no entry here is just sent without one.
+# SPDX ids for DataCite's `rightsIdentifier`. Optional: labels without one are sent without it.
 LICENSE_SPDX_IDS = {
     "ODC-BY 1.0": "ODC-By-1.0",
     "CC BY 4.0": "CC-BY-4.0",
@@ -44,14 +33,8 @@ def get_license_spdx_ids() -> dict[str, str]:
 
 
 def resolve_license_url(license_value: str | None) -> str | None:
-    """Resolve a publish form's stored license selection to its canonical
-    license-deed URL.
-
-    A value that's already a URL is passed through as-is; a known label is
-    mapped via get_license_urls(). Returns None for an empty/unset value *or*
-    an unmapped label -- callers that need to distinguish "no license given"
-    (fine, license is optional) from "a label with no mapping" (a
-    misconfiguration worth logging) check `license_value` themselves.
+    """Resolve a stored license to its deed URL: URLs pass through, labels map via get_license_urls(). Returns None
+    for both unset and unmapped values; callers check `license_value` to tell them apart.
     """
 
     if not license_value:
@@ -62,10 +45,7 @@ def resolve_license_url(license_value: str | None) -> str | None:
 
 
 def resolve_license_spdx_id(license_value: str | None) -> str | None:
-    """Resolve a stored license selection -- a known label, or the canonical
-    URL get_license_urls() maps one to -- to its SPDX identifier, or None when it
-    has none.
-    """
+    """SPDX id for a stored license (a known label or its mapped URL), or None."""
 
     if not license_value:
         return None

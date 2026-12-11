@@ -37,8 +37,7 @@ def graph_license_of(project):
 
 @pytest.fixture
 def publications():
-    """test.project-1 (v2) has no license anywhere; test.project-2 is licensed; test.project-3's
-    label has no URL; test.project-9 is unpublished."""
+    """test.project-1 (v2): no license; -2: licensed; -3: unmapped label; -9: unpublished."""
     Publication.objects.create(project_id="test.project-1", version=2, value={}, tree=make_tree())
     Publication.objects.create(
         project_id="test.project-2",

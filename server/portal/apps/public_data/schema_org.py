@@ -1,7 +1,4 @@
-"""A publication's landing-page metadata: its schema.org Dataset / Croissant JSON-LD
-(get_schema_org_json), and the Dublin Core and Google Scholar tags built alongside it
-(get_citation_context).
-"""
+"""Landing-page metadata: schema.org/Croissant JSON-LD and Dublin Core/Google Scholar tags."""
 
 import calendar
 import copy
@@ -47,50 +44,33 @@ from portal.apps.publications.utils import (
 
 logger = logging.getLogger(__name__)
 
-# The only properties Google Dataset Search hard-requires on a schema.org/Dataset. These are
-# the only fields whose absence makes get_schema_org_json raise -- which leaves the landing
-# page noindex with no JSON-LD and out of the sitemap -- since without them there's no valid
-# Dataset to emit at all.
+# Google Dataset Search's only hard requirements. If either is missing get_schema_org_json raises, leaving the page
+# noindex, without JSON-LD and out of the sitemap.
 REQUIRED_DATASET_FIELDS = ("name", "description")
 
-# Google's Dataset structured-data guidelines require `description` to be 50-5000 characters
-# (https://developers.google.com/search/docs/appearance/structured-data/dataset). Outside that
-# range the Dataset is still emitted -- Search may just flag or ignore it -- so get_schema_org_json
-# only logs a warning rather than raising.
+# Google's allowed `description` length. Outside it the Dataset is still emitted; get_schema_org_json only warns.
 GOOGLE_DATASET_DESCRIPTION_LENGTH = (50, 5000)
 
-# Properties Croissant (http://mlcommons.org/croissant/1.1) additionally requires on a
-# conformant Dataset. When any of these is missing, get_schema_org_json still emits the plain
-# schema.org Dataset -- it's still valid, and still eligible for Dataset Search -- but drops
-# the `conformsTo` claim rather than asserting Croissant conformance it doesn't have.
-# `url`/`identifier` are also Croissant-required, but always present: they come from
-# get_landing_page_url, which can't return an empty value (see the comment in
+# Extra fields Croissant requires. If any is missing, the plain schema.org Dataset is still emitted (still valid for
+# Dataset Search) but without `conformsTo`. `url`/`identifier` are also required but always present (see
 # get_schema_org_json).
 REQUIRED_CROISSANT_FIELDS = ("license", "creator", "datePublished", "distribution")
 
-# Croissant also requires a content checksum on every cr:FileObject in `distribution` -- either of
-# these properties satisfies it (mlcroissant: "At least one of these properties should be defined:
-# ['md5', 'sha256']"). A Dataset with any unhashed file is emitted without `conformsTo` too.
+# Croissant requires one of these checksums on every cr:FileObject; any unhashed file also drops `conformsTo`.
 CROISSANT_FILE_CHECKSUM_FIELDS = ("md5", "sha256")
 
-# The most per-file `distribution` entries the landing page's JSON-LD lists, so a publication with
-# thousands of files doesn't bloat every page render. The whole-publication ZIP is listed as well,
-# and croissant.json (PublicationCroissantView) always lists every file.
+# Caps per-file `distribution` entries on the landing page so large publications don't bloat renders. The ZIP is
+# still listed, and croissant.json lists every file.
 LANDING_PAGE_MAX_FILE_OBJECTS = 100
 
 CROISSANT_1_1 = "http://mlcommons.org/croissant/1.1"
 
-# PublicationCroissantView's media type: JSON-LD with the Croissant version's profile, per the spec.
+# PublicationCroissantView's media type, per the spec.
 CROISSANT_1_1_MEDIA_TYPE = f'application/ld+json; profile="{CROISSANT_1_1}"'
 
-# The Croissant 1.1 spec's JSON-LD @context (Appendix 1), in full, except that schema.org is
-# https://schema.org/ rather than the spec's http://schema.org/: mlcroissant rejects a Dataset whose
-# @vocab doesn't resolve to https://schema.org/Dataset. It also maps path, repeated, replace and
-# samplingRate, which Appendix 1 omits but mlcroissant's own reference @context still includes.
-# Every Croissant term this document emits -- in `distribution` (cr:FileObject, cr:FileSet and its
-# `containedIn`) or `recordSet` (cr:RecordSet, field/source/extract/fileObject/dataType/column) --
-# needs its mapping here, or it falls back to the bare @vocab and resolves to a nonexistent
-# "https://schema.org/<term>".
+# The Croissant 1.1 @context (spec Appendix 1), but with https://schema.org/ (mlcroissant rejects a @vocab that
+# doesn't resolve to https://schema.org/Dataset), plus path/repeated/replace/samplingRate from mlcroissant's own
+# context. Every cr: term emitted here needs a mapping, or it resolves to a nonexistent https://schema.org/<term>.
 CROISSANT_1_1_CONTEXT = {
     "@language": "en",
     "@vocab": "https://schema.org/",
@@ -139,15 +119,11 @@ CROISSANT_1_1_CONTEXT = {
     "value": "cr:value",
 }
 
-# The only formats Croissant defines `extract.column` for (as mimetypes.guess_type names them), so
-# the only files _get_record_sets builds a recordSet for.
+# The only formats Croissant defines `extract.column` for, so the only ones that get a recordSet.
 CROISSANT_TABULAR_FORMATS = ("text/csv", "text/tab-separated-values")
 
-# Same characters, same \uXXXX escaping Django's own `json_script` filter applies -- valid
-# anywhere inside a JSON string literal, so it can't corrupt the JSON, but it neutralizes the
-# "</script>" (or "<", ">", "&" more generally) that publication title/description text could
-# otherwise contain to break out of the <script type="application/ld+json"> tag it's embedded
-# in (index.html renders this value with the `|safe` filter, so nothing else escapes it).
+# Django's `json_script` escapes: keeps title/description text from closing the <script type="application/ld+json">
+# tag, which index.html renders with `|safe`.
 _JSON_LD_HTML_ESCAPES = {
     ord("<"): "\\u003c",
     ord(">"): "\\u003e",
@@ -156,20 +132,14 @@ _JSON_LD_HTML_ESCAPES = {
 
 
 class SchemaOrgValidationError(Exception):
-    """Raised when a publication's metadata can't satisfy the schema.org/Croissant fields
-    get_schema_org_json claims to emit."""
+    """Metadata can't satisfy the schema.org/Croissant fields get_schema_org_json emits."""
 
 
 def _get_license(base_meta, project_id):
-    """Resolve the publication's stored license selection to its canonical license-deed URL.
+    """Resolve the stored license to its canonical deed URL, as schema.org/Croissant require a URL.
 
-    schema.org/Croissant require `license` to be a URL (or CreativeWork), not a bare label.
-    A stored value that's already a URL is passed through as-is; otherwise it must have a
-    mapping (projects/schema_models/license_urls.py, or PORTAL_PUBLICATION_LICENSE_URLS).
-    Silently falling back to the raw label for an unmapped value would ship a non-conformant
-    `license` and regress silently every time a new option is added to the form's `select`
-    without a matching mapping -- so this raises instead, the same way every other
-    required-but-malformed field here does.
+    URLs pass through. Other values must be mapped (license_urls.py or PORTAL_PUBLICATION_LICENSE_URLS); an unmapped
+    one raises rather than silently shipping a non-conformant label when a form option is added without a mapping.
     """
 
     license_value = base_meta.get("license")
@@ -187,23 +157,16 @@ def _get_license(base_meta, project_id):
 
 
 def _get_orcid_same_as(author):
-    """Resolve an author's `orcid_id` (set by get_project_user from the user's profile, or by
-    the publish form's AddOrcidModal) to its canonical https://orcid.org/ URL, for that
-    creator's `sameAs`, or None if it has no valid ORCID. Normalized by projects/
-    schema_models/orcid.py, the same function datacite_operations.get_datacite_json uses for
-    `nameIdentifiers`, so both always agree.
-
-    Unlike `license` (a REQUIRED_CROISSANT_FIELDS entry), a malformed ORCID isn't worth failing
-    the whole page's JSON-LD over: it's just left out.
+    """The author's canonical ORCID URL for `sameAs`, or None. Uses the same normalizer (orcid.py) as DataCite's
+    `nameIdentifiers` so both agree. Unlike `license`, a bad ORCID is just left out rather than failing the page.
     """
 
     return orcid_url(author.get("orcid_id"))
 
 
 def _get_date_published(base_meta, project_id):
-    """The publication's date as "YYYY-MM-DD" (get_publication_date, the same date DataCite's Issued
-    date is sent from), for `datePublished`. A stored value that isn't an ISO date is passed through
-    as-is and logged rather than dropped, since dropping it would also withhold `conformsTo`.
+    """`datePublished` as "YYYY-MM-DD" (the same date as DataCite's Issued). A non-ISO value is passed through and
+    logged rather than dropped, since dropping it would also withhold `conformsTo`.
     """
 
     date_published = get_publication_date(base_meta)
@@ -216,25 +179,21 @@ def _get_date_published(base_meta, project_id):
 
 
 def _get_entity_values(pub):
-    """The `value` of every node in the publication's `tree` -- the project root's and each
-    entity's, which publish_project's _add_values_to_tree copies in (see get_publication_file_objs).
-    """
+    """The `value` of every node in `pub.tree` (project root and each entity)."""
 
     return [node.get("value") or {} for node in (pub.tree or {}).get("nodes", [])]
 
 
 def _get_text(value, key):
-    """An entity value's free-text field, trimmed, or "" when it's unset or not a string."""
+    """An entity value's trimmed text field, or "" if unset or not a string."""
 
     text = value.get(key)
     return text.strip() if isinstance(text, str) else ""
 
 
 def _get_spatial_coverage(entity_values):
-    """A name-only schema.org Place for each distinct location an entity names, for
-    `spatialCoverage`. DPMP's samples (DrpSampleMetadata) carry these as free text, with no
-    coordinates, so there's no `geo` to give: each sample's `geographical_location`, or failing
-    that its coarser `geographic_origin` (e.g. the celestial body of an extraterrestrial sample).
+    """A name-only Place per distinct location, for `spatialCoverage`. DPMP samples store free text without
+    coordinates: `geographical_location`, else the coarser `geographic_origin`.
     """
 
     names = []
@@ -246,10 +205,9 @@ def _get_spatial_coverage(entity_values):
 
 
 def _get_iso_8601_date_bounds(text):
-    """The first and last day an ISO 8601 year ("2020"), year-month ("2020-05"), date or date-time
-    covers, or None when `text` isn't one."""
+    """First and last day an ISO 8601 year, year-month, date or date-time covers, or None."""
 
-    # fromisoformat also takes a space between the date and the time, which ISO 8601 doesn't.
+    # fromisoformat accepts a space before the time; ISO 8601 doesn't.
     if not text or any(char.isspace() for char in text):
         return None
     try:
@@ -266,9 +224,8 @@ def _get_iso_8601_date_bounds(text):
 
 
 def _get_iso_8601_coverage(text):
-    """Parse an ISO 8601 date (see _get_iso_8601_date_bounds) or "start/end" interval of two of
-    them into (first day, last day, start text, end text), or None when `text` is neither, or is
-    an interval that ends before it starts."""
+    """Parse an ISO 8601 date or "start/end" interval into (first day, last day, start text, end text), or None if
+    invalid or the interval ends before it starts."""
 
     parts = text.split("/")
     if len(parts) > 2:
@@ -283,13 +240,9 @@ def _get_iso_8601_coverage(text):
 
 
 def _get_temporal_coverage(entity_values):
-    """The span of every entity's `date_of_collection` (DPMP's samples, DrpSampleMetadata), for
-    `temporalCoverage`: the date itself when there's only one, or a "start/end" ISO 8601 interval
-    from the earliest to the latest. The form takes free text, so a value that isn't ISO 8601 is
-    left out rather than guessed at. Not logged: those are expected in legacy DPMP metadata, and a
-    warning would fire on every page render and sitemap build. `date_of_creation` is left out too:
-    when an artificial or computer-generated sample was made says nothing about the period its
-    data covers.
+    """`temporalCoverage` spanning every entity's `date_of_collection`: one date, or an earliest/latest interval.
+    Non-ISO free text is skipped without logging (common in legacy DPMP data). `date_of_creation` is ignored: it
+    says nothing about the period the data covers.
     """
 
     coverages = []
@@ -305,21 +258,15 @@ def _get_temporal_coverage(entity_values):
 
 
 def _named_node(node_type, name, url):
-    """A schema.org Organization/DataCatalog node, with `name` left out when there is none."""
+    """An Organization/DataCatalog node, omitting an empty `name`."""
 
     return {"@type": node_type, **({"name": name} if name else {}), "url": url}
 
 
 def _format_content_size(num_bytes):
-    """Format a byte count as Croissant/schema.org's `contentSize` expects -- schema.org's own
-    docs describe the property as "File size in (mega/kilo)bytes", and both its and Croissant's
-    published examples use a scaled, human-readable unit (e.g. "18MB"), not a raw byte count.
-    A bare "<n> B" value is technically valid Text but unreadable at real file sizes, so this
-    scales to the largest unit that keeps the mantissa under 1000. Units are decimal (SI: 1 KB
-    = 1000 bytes), so the KB/MB labels mean what they say rather than KiB/MiB.
+    """Format bytes for `contentSize` in a scaled decimal unit (1 KB = 1000 B), as schema.org/Croissant examples do.
 
-    The check uses the mantissa as rounded for display, so a value just under a unit boundary
-    (999,999 bytes) shows as "1.0 MB" rather than rounding up to "1000.0 KB".
+    Scales on the display-rounded mantissa, so 999,999 bytes is "1.0 MB", not "1000.0 KB".
     """
 
     size = float(num_bytes)
@@ -332,28 +279,21 @@ def _format_content_size(num_bytes):
         size /= 1000
 
 
-# Every cr:FileObject in `distribution` is also typed schema.org DataDownload (see _get_distribution).
-# The Croissant type must come first: mlcroissant reads only the first entry of a list-valued
-# `@type`, so ["DataDownload", "cr:FileObject"] would no longer load as a FileObject.
+# Every cr:FileObject is also a DataDownload. The Croissant type must come first: mlcroissant reads only the first
+# `@type`.
 _FILE_OBJECT_TYPES = ("cr:FileObject", "DataDownload")
 
 
 def _has_type(entry, type_name):
-    """Whether a JSON-LD node's `@type` -- a single type, or a list of them -- includes
-    `type_name`."""
+    """Whether a node's `@type` (single or list) includes `type_name`."""
 
     types = entry.get("@type")
     return type_name in (types if isinstance(types, list) else [types])
 
 
 def _get_archive_file_object(pub, request):
-    """Build the `distribution` entry for the current version's whole-publication ZIP, or return
-    None when it can't be listed: no sha256 stored for it yet (Croissant requires one on every
-    cr:FileObject; archive app 0.0.3+ writes it -- see load_publication_file_checksums), or no web
-    mirror for PublicationArchiveView to redirect to.
-
-    Typed both cr:FileObject and schema.org DataDownload, like every other `distribution` entry, so
-    Google's Dataset structured data -- which describes `distribution` as DataDownloads -- sees it.
+    """The whole-publication ZIP's `distribution` entry, or None if it has no stored sha256 (Croissant requires one;
+    written by archive app 0.0.3+) or there's no web mirror to redirect to. Dual-typed like other entries.
     """
 
     if not pub.archive_sha256 or not settings.PORTAL_PROJECTS_PUBLISHED_WEB_BASE_URL:
@@ -374,31 +314,16 @@ def _get_archive_file_object(pub, request):
 
 
 def _get_distribution(file_objs, project_id, request, archive=None, archive_root=None, file_sets=False):
-    """Build the Croissant/schema.org `distribution` list (one cr:FileObject per published file and,
-    with `file_sets`, one cr:FileSet per published directory) from `file_objs` -- get_unique_publication_file_objs'
-    combined list, so files attached to entity nodes are listed alongside root-level ones, and
-    every file listed here is one the
-    PublicationFileDownloadView allow-list serves. Each `contentUrl` points at that view, which
-    returns the file's own bytes -- Croissant consumers (and Google Dataset Search) fetch
-    `contentUrl` expecting the file itself, not the datafiles app's generic download route, which
-    returns a JSON envelope around a short-lived Tapis postit link for the SPA to follow.
+    """Build `distribution`: a cr:FileObject per published file (root and entity files alike, all served by the
+    PublicationFileDownloadView allow-list) and, with `file_sets`, a cr:FileSet per directory. `contentUrl` points at
+    that view, which returns the file's bytes rather than the datafiles app's JSON postit envelope.
 
-    Every cr:FileObject is also typed schema.org DataDownload (_FILE_OBJECT_TYPES). Croissant lists
-    FileObjects in `distribution` where schema.org expects DataDownloads, so Google's Rich Results
-    Test and validator.schema.org flag an entry without that type as an invalid object type
-    (mlcommons/croissant#725). mlcroissant still reads a dual-typed entry as its Croissant type.
+    Entries are also typed DataDownload, since Google's validators reject FileObjects in `distribution` otherwise.
 
-    With `archive` (_get_archive_file_object's entry for the whole-publication ZIP), that entry is
-    listed last. Directories are only listed with both `archive` and `file_sets`, each as a
-    cr:FileSet `containedIn` the ZIP rather than having its contents enumerated, which would mean
-    a Tapis listing call on every page render. Its `includes` matches the directory under
-    `archive_root`, the ZIP's top-level folder (the published workspace id). Otherwise directories
-    are left out: Croissant can't expand a glob over HTTP, and the ZIP already covers their files.
-
-    `file_sets` is for the standalone Croissant document (PublicationCroissantView) only. The
-    landing page's JSON-LD, which Google reads, leaves directories out: Google requires a
-    `contentUrl` on every DataDownload, and the only one a directory has is the whole ZIP, which
-    would list the same download again under each directory's name.
+    The `archive` ZIP entry is listed last. Directories are listed only with both `archive` and `file_sets`, as
+    FileSets `containedIn` the ZIP and `includes` their path under `archive_root` (enumerating them would need a Tapis
+    call per render); otherwise they're omitted. `file_sets` is only for croissant.json: Google requires a
+    `contentUrl` per DataDownload, and a directory's only one would be the ZIP repeated.
     """
 
     distribution = []
@@ -420,24 +345,19 @@ def _get_distribution(file_objs, project_id, request, archive=None, archive_root
             continue
         file_object = {
             "@type": list(_FILE_OBJECT_TYPES),
-            # The file's own absolute URL, not its relative path: a relative `@id` resolves against
-            # the page's `<base href="/">` (base.html), not the landing page, so "data.csv" in two
-            # different publications would name the same node. contentUrl is already absolute,
-            # percent-encoded by reverse() and unique to this publication's file.
+            # Absolute, not relative: relative `@id`s resolve against base.html's `<base href="/">`, so the same
+            # filename in two publications would collide.
             "@id": content_url,
             "name": name,
             "contentUrl": content_url,
         }
 
-        # Croissant requires encodingFormat on every FileObject -- fall back to the generic
-        # "unknown binary" MIME type rather than omitting the field when the name's extension
-        # isn't recognized, so this never silently drops a required property.
+        # Croissant requires encodingFormat; fall back to octet-stream for unknown extensions.
         encoding_format, _ = mimetypes.guess_type(name)
         file_object["encodingFormat"] = encoding_format or "application/octet-stream"
         if file_obj.get("length") is not None:
             file_object["contentSize"] = _format_content_size(file_obj["length"])
-        # Only present once a publish-time hashing step populates it (see FileObj.sha256) --
-        # computing it here would mean downloading every file on every page request.
+        # Set only by publish-time hashing; computing it here would download every file per request.
         if file_obj.get("sha256"):
             file_object["sha256"] = file_obj["sha256"]
 
@@ -449,22 +369,12 @@ def _get_distribution(file_objs, project_id, request, archive=None, archive_root
 
 
 def _get_file_set(name, dir_url, archive_url, archive_dir):
-    """Build the cr:FileSet for one published directory at `dir_url` (its get_publication_file_url),
-    `containedIn` the whole-publication ZIP at `archive_url` and `includes` everything under
-    `archive_dir`, the directory's path inside the ZIP.
+    """A cr:FileSet for the directory at `dir_url`, `containedIn` the ZIP at `archive_url` and `includes` everything
+    under `archive_dir`.
 
-    Typed cr:FileSet only, with no `contentUrl`: Croissant defines neither for a FileSet, whose
-    bytes come from what it's `containedIn`. FileSets only appear in the standalone Croissant
-    document, not the landing page's JSON-LD that Google reads (see _get_distribution).
-
-    `containedIn` is `cr:containedIn` in the 1.1 `@context`. Without that mapping mlcroissant
-    1.1 silently drops the link to the ZIP.
-
-    The trailing "/" keeps the `@id` distinct from a cr:FileObject `@id`, which never ends in
-    one. Croissant requires `encodingFormat` on a FileSet too, but a directory's contents can be
-    any mix of formats and nothing stored says which, so it gets the same generic fallback a
-    FileObject with an unrecognized extension does. FileSets carry no checksum: Croissant only
-    requires one on a cr:FileObject.
+    No `contentUrl` or DataDownload type (Croissant defines neither for a FileSet), and no checksum (only FileObjects
+    need one). `containedIn` must be mapped in the @context or mlcroissant drops it. The trailing "/" keeps the `@id`
+    distinct from FileObject `@id`s. `encodingFormat` is required but unknowable, so it gets the generic fallback.
     """
 
     return {
@@ -478,13 +388,9 @@ def _get_file_set(name, dir_url, archive_url, archive_dir):
 
 
 def _get_record_sets(file_objs, project_id, request):
-    """Build the Croissant `recordSet` list (one cr:RecordSet per CSV/TSV file that has known
-    columns) from `file_objs` -- the same combined list `distribution` is built from, so every
-    recordSet's `source.fileObject` resolves to a `distribution` entry. This only ever reads
-    metadata already stored on `fileObjs` (the `columns` field, loaded from the archive job's columns
-    manifest by load_publication_file_checksums) -- it does no file I/O of its own, since this runs
-    on every page request. Without stored columns the Dataset has no `recordSet`, which Croissant
-    allows; it isn't one of REQUIRED_CROISSANT_FIELDS.
+    """Build `recordSet` (a cr:RecordSet per CSV/TSV with stored `columns`) from the same `file_objs` as
+    `distribution`, so each `source.fileObject` resolves. Uses only stored metadata (no file I/O per request).
+    `recordSet` is optional in Croissant.
     """
 
     record_sets = []
@@ -494,33 +400,26 @@ def _get_record_sets(file_objs, project_id, request):
         if not columns or not path:
             continue
 
-        # Croissant only defines column extraction for CSV/TSV. Any other format would advertise a
-        # recordSet no consumer can actually read records from.
+        # Any other format would advertise a recordSet nobody can read.
         encoding_format, _ = mimetypes.guess_type(file_obj.get("name") or path)
         if encoding_format not in CROISSANT_TABULAR_FORMATS:
             continue
 
         named_columns = [column for column in columns if column.get("name")]
         column_names = [column["name"] for column in named_columns]
-        # Duplicate headers would give two fields the same @id (Croissant requires @ids to be
-        # unique) and make `extract.column` ambiguous, so the whole recordSet is withheld.
+        # Duplicate headers would make field @ids non-unique and `extract.column` ambiguous.
         if len(column_names) != len(set(column_names)):
             logger.warning(
                 f"Publication {project_id} file {path} has duplicate column names, so it's emitted without a recordSet."
             )
             continue
 
-        # The same absolute URL _get_distribution uses as this file's cr:FileObject "@id" (see its
-        # comment), so `source.fileObject.@id` below cross-references the matching `distribution`
-        # entry. A file with no URL has no `distribution` entry to reference, so no recordSet.
+        # Same URL as this file's `distribution` @id. No URL means no entry to reference, so no recordSet.
         file_url = get_publication_file_url(project_id, path, request)
         if file_url is None:
             continue
-        # "#records" can't collide with any other @id in the document: reverse() and quote() both
-        # encode a literal "#" in a path or column name as %23, so no cr:FileObject @id (or field
-        # suffix) ever contains a raw "#" (whereas "{url}/records" would collide with the field for
-        # a column named "records"). Fields are prefixed with their recordSet's @id, per the spec;
-        # safe="" also encodes "/" in a column name, so a field suffix is always one segment.
+        # "#records" can't collide: paths and column names encode "#" as %23 (unlike "/records", which could match a
+        # column named "records"). Field @ids are prefixed by the recordSet's; safe="" keeps each suffix one segment.
         record_set_id = f"{file_url}#records"
         record_sets.append(
             {
@@ -534,9 +433,7 @@ def _get_record_sets(file_objs, project_id, request):
                         "name": column["name"],
                         "dataType": column.get("dataType", "sc:Text"),
                         "source": {
-                            # Links back to the matching entry this same publication's
-                            # `distribution` emits in _get_distribution, whose "@id" is
-                            # also the file's URL.
+                            # The file's `distribution` @id.
                             "fileObject": {"@id": file_url},
                             "extract": {"column": column["name"]},
                         },
@@ -550,14 +447,10 @@ def _get_record_sets(file_objs, project_id, request):
 
 
 def get_unique_publication_file_objs(pub):
-    """Every file object associated anywhere in the publication, deduplicated by path.
+    """Every file object in the publication, deduplicated by path.
 
-    Files are associated with whichever project-graph node their folder belongs to
-    (libs/agave/operations.py's upload: an entity's own `fileObjs` when the folder is an entity,
-    the project root's otherwise), and publish_project's _add_values_to_tree copies each entity's
-    value into its node in `Publication.tree`. So `pub.value["fileObjs"]` alone only covers files
-    attached directly to the project root -- the entity nodes in `pub.tree` hold the rest
-    (publications/utils.py's get_publication_file_objs reads both).
+    Files attach to their folder's graph node (the root or an entity), so `pub.value["fileObjs"]` covers only
+    root-level files; entity nodes in `pub.tree` hold the rest.
     """
 
     by_path = {}
@@ -569,9 +462,8 @@ def get_unique_publication_file_objs(pub):
 
 
 def _cap_file_objects(schema_org_json, archive, max_file_objects):
-    """Keep the first `max_file_objects` per-file `distribution` entries, plus the ZIP (`archive`),
-    and drop any `recordSet` whose source file was cut, so no `fileObject` reference dangles.
-    Returns whether any entry was cut.
+    """Keep the first `max_file_objects` file entries plus the ZIP, and drop recordSets whose file was cut. Returns
+    whether anything was cut.
     """
 
     archive_id = archive["@id"] if archive else None
@@ -594,62 +486,50 @@ def _cap_file_objects(schema_org_json, archive, max_file_objects):
 
 
 def get_schema_org_json(pub, project_id, request, file_objs=None, file_sets=False):
-    """Build a schema.org/Dataset JSON-LD object for a published project to embed directly in
-    the page's <script type="application/ld+json"> tag for Google Dataset Search.
+    """Build the schema.org Dataset JSON-LD for the page's <script type="application/ld+json"> tag.
 
-    `file_objs` is get_unique_publication_file_objs(pub), for a caller that already has it.
-    `file_sets` also lists published directories as cr:FileSets, for the standalone Croissant
-    document (see _get_distribution). It never changes whether `conformsTo` is claimed: FileSets
-    are only listed alongside the ZIP, which is listed either way. Every file is listed: the
-    landing page's shorter copy is cut by get_citation_context.
+    `file_objs` is get_unique_publication_file_objs(pub), if the caller has it. `file_sets` adds directories as
+    FileSets for croissant.json; it never affects `conformsTo`. All files are listed; get_citation_context trims.
     """
 
     base_meta = pub.value
     doi = base_meta.get("doi")
-    # Root-level and entity-node files together -- see get_unique_publication_file_objs.
     if file_objs is None:
         file_objs = get_unique_publication_file_objs(pub)
     entity_values = _get_entity_values(pub)
 
-    # A metadata-only / externally-hosted publication can legitimately have no files at all, and
-    # so is never a Croissant candidate. Having files that failed to make it into `distribution`
-    # (missing name/path on every fileObj) is a data bug instead -- worth a warning below.
+    # A publication with no files is legitimate (never a Croissant candidate); files that never reach `distribution`
+    # are a data bug, warned about below.
     has_files = any(file_obj.get("type") in ("file", "dir") for file_obj in file_objs)
     archive = _get_archive_file_object(pub, request) if has_files else None
-    # Directories are only listed inside the ZIP (see _get_distribution), so a directory-only
-    # publication without one has nothing to list either -- not a data bug.
+    # Directories are listed only via the ZIP, so a directory-only publication without one isn't a data bug.
     lists_files = archive is not None or any(file_obj.get("type") == "file" for file_obj in file_objs)
 
-    # An unmapped license label is a misconfiguration (see _get_license), but not one worth
-    # dropping the whole page from search over: log it, and emit the Dataset without `license`
-    # (which also withholds `conformsTo` below, since Croissant requires it).
+    # An unmapped license is logged, not fatal: the Dataset is emitted without `license` (and so without `conformsTo`).
     try:
         license_url = _get_license(base_meta, project_id)
     except SchemaOrgValidationError as e:
         logger.error(f"{e} Emitting this publication's Dataset without `license` or `conformsTo` meanwhile.")
         license_url = None
 
-    # Whitespace-only counts as unset, as in DataCite's `creators` (datacite_operations.py).
+    # Whitespace-only counts as unset, as in DataCite.
     institution = (base_meta.get("institution") or "").strip()
     creators = []
     for author in base_meta.get("authors", []):
         given_name = (author.get("first_name") or "").strip()
         family_name = (author.get("last_name") or "").strip()
         name = f"{given_name} {family_name}".strip()
-        # A Person with an empty name is invalid schema.org, so a nameless author is left out.
+        # A nameless Person is invalid schema.org.
         if not name:
             logger.warning(f"Publication {project_id} has an author with no name; leaving them out of `creator`.")
             continue
         creator = {"@type": "Person", "name": name}
-        # The separate name parts, as DataCite's `creators` sends them (datacite_operations.py),
-        # so a consumer doesn't have to guess where `name` splits. Each is left out when empty.
+        # Name parts as DataCite sends them; each omitted when empty.
         if given_name:
             creator["givenName"] = given_name
         if family_name:
             creator["familyName"] = family_name
-        # Every author is affiliated with the publication-level `institution`, matching DataCite's
-        # `creators` (datacite_operations.py) and the dataset page; an author's own `institution`,
-        # if any, is ignored.
+        # Authors use the publication-level `institution`, as in DataCite; an author's own is ignored.
         if institution:
             creator["affiliation"] = {"@type": "Organization", "name": institution}
         same_as = _get_orcid_same_as(author)
@@ -662,54 +542,40 @@ def get_schema_org_json(pub, project_id, request, file_objs=None, file_sets=Fals
     schema_org_json = {
         "@context": copy.deepcopy(CROISSANT_1_1_CONTEXT),
         "@type": "Dataset",
-        # Names the Dataset node itself, so it isn't a blank node other documents can't refer to.
-        # The landing page, not the DOI: `identifier`/`sameAs` already carry the DOI, and every
-        # other `@id` in this document is a URL on this same origin.
+        # The landing page (not the DOI, already in `identifier`/`sameAs`), so the node isn't blank.
         "@id": landing_page_url,
         "name": base_meta.get("title"),
-        # Provisional -- removed below unless every REQUIRED_CROISSANT_FIELDS entry made it into
-        # the final document. Set here only to keep its position in the serialized output.
+        # Provisional: removed below unless all REQUIRED_CROISSANT_FIELDS are present. Set here to fix its position.
         "conformsTo": CROISSANT_1_1,
         "description": base_meta.get("description"),
         "citeAs": get_bibtex_citation(base_meta, doi, project_id, pub.version, request),
-        # Distinct from `citeAs` above -- see get_citations' docstring. Optional/recommended
-        # per Google's own Dataset structured-data guidance, not Croissant-required, so an empty
-        # list here is fine and gets dropped by the empty-field cleanup below like `keywords`.
+        # Optional, unlike `citeAs` (see get_citations); dropped below if empty.
         "citation": get_citations(base_meta),
         "license": license_url,
-        # Every publication this view serves is published to the public, unauthenticated Tapis
-        # download route built in _get_distribution -- there's no embargo/access-tier concept in
-        # the publish workflow, so this is unconditionally true rather than sourced from
-        # base_meta. Revisit if/when a restricted-access publication type is introduced.
+        # Every publication is served via a public, unauthenticated route; there's no embargo concept.
         "isAccessibleForFree": True,
         "url": landing_page_url,
-        # Recommended by Google's Dataset guidance; the same cover image as og:image.
+        # Same cover image as og:image.
         "image": get_cover_image_url(base_meta, project_id, request),
         "identifier": doi_url(doi) or landing_page_url,
-        # The DOI as the dataset's identity URL, distinct from the landing page's `url`. Dropped
-        # below when there's no DOI, rather than repeating `url`.
+        # The DOI URL; dropped below if there's no DOI.
         "sameAs": doi_url(doi),
         "creator": creators,
-        # Google's Dataset guidance recommends a `url` on Organizations. The publisher is this
-        # portal, so it's the site root on the same origin as the landing page.
+        # The publisher is this portal, so its URL is the site root.
         "publisher": _named_node("Organization", publisher_name, f"{get_publication_origin(request)}/"),
-        # Trimmed list, the same one DataCite's `subjects` gets (projects/schema_models/keywords.py).
+        # Same trimmed list as DataCite's `subjects`.
         "keywords": normalize_keywords(base_meta.get("keywords")),
-        # Recommended by Google's Dataset guidance. The context's `@language` only tags this
-        # document's own strings; this states the dataset's language. The same "en" as DC.language,
-        # citation_language (index_base.html) and DataCite's `language` (datacite_operations.py).
+        # The dataset's language (the context's `@language` only tags this document's strings). Matches DC.language,
+        # citation_language and DataCite.
         "inLanguage": "en",
-        # Both recommended by Google's Dataset guidance, and both sourced from the entities' metadata
-        # in `tree` (DPMP's samples) rather than the project's -- see the helpers' docstrings.
+        # From the entities' metadata (DPMP samples), not the project's.
         "spatialCoverage": _get_spatial_coverage(entity_values),
         "temporalCoverage": _get_temporal_coverage(entity_values),
-        # Date only: publish_project stores a full timestamp with no timezone, and DataCite's Issued
-        # date and citation_publication_date are both the date alone.
+        # Date only, as in DataCite and citation_publication_date.
         "datePublished": _get_date_published(base_meta, project_id),
-        # Publication.last_updated, the sitemap's <lastmod> too, so it tracks every republish.
+        # Also the sitemap's <lastmod>, so it tracks every republish.
         "dateModified": pub.last_updated.isoformat() if pub.last_updated else None,
-        # Publication.version, not the URL's `vN`: Publication only holds the latest version, and a
-        # stale `vN` URL 301s to it. A string, like DataCite's `version`.
+        # Not the URL's `vN`: only the latest version is stored, and stale `vN` URLs 301 to it.
         "version": str(pub.version),
         "includedInDataCatalog": _named_node("DataCatalog", publisher_name, get_catalog_url(request)),
         "distribution": _get_distribution(
@@ -723,7 +589,7 @@ def get_schema_org_json(pub, project_id, request, file_objs=None, file_sets=Fals
         "recordSet": _get_record_sets(file_objs, project_id, request),
     }
 
-    # Drop empty/unset fields so the JSON-LD stays clean
+    # Drop empty/unset fields
     schema_org_json = {k: v for k, v in schema_org_json.items() if v not in (None, [], "")}
 
     missing = [field for field in REQUIRED_DATASET_FIELDS if field not in schema_org_json]
@@ -744,22 +610,19 @@ def get_schema_org_json(pub, project_id, request, file_objs=None, file_sets=Fals
             f"Search expects {min_length}-{max_length} characters, so it may flag or ignore this Dataset."
         )
 
-    # Only claim Croissant conformance when every field Croissant requires actually made it in.
-    # Otherwise this is still a valid plain schema.org Dataset, so it's emitted without the claim.
+    # Claim Croissant conformance only if every required field made it in.
     croissant_missing = [field for field in REQUIRED_CROISSANT_FIELDS if field not in schema_org_json]
     if croissant_missing:
         del schema_org_json["conformsTo"]
-        # A fileless publication was never a Croissant candidate, so there's nothing to report.
+        # A fileless publication was never a candidate.
         if lists_files:
             logger.warning(
                 f"Publication {project_id} has files but is missing Croissant-required field(s) "
                 f"{', '.join(croissant_missing)}, so its Dataset is emitted without conformsTo "
                 f"{CROISSANT_1_1}."
             )
-    # Every cr:FileObject also needs a checksum, or Croissant validators reject the whole Dataset.
-    # Not logged: publications archived before the archive app wrote sha256 manifests (app < 0.0.3)
-    # have no hashes until compute_publication_checksums backfills them, so a warning would fire for
-    # every one of them on every page render and sitemap build.
+    # Every FileObject needs a checksum too. Not logged: pre-0.0.3 archives lack hashes until
+    # compute_publication_checksums backfills them, so it would warn on every render.
     elif any(
         _has_type(file_object, "cr:FileObject")
         and not any(file_object.get(field) for field in CROISSANT_FILE_CHECKSUM_FIELDS)
@@ -767,10 +630,8 @@ def get_schema_org_json(pub, project_id, request, file_objs=None, file_sets=Fals
     ):
         del schema_org_json["conformsTo"]
 
-    # The static copy of croissant.json on the web mirror (write_publication_croissant_file) is only
-    # written for a published, indexable, Croissant-conformant publication, so it's only linked then.
-    # `subjectOf`, not `distribution`: it's metadata about the Dataset, not one of its files, and as a
-    # FileObject it would need a checksum of a document that contains this very link.
+    # The static croissant.json is written only for published, indexable, conformant publications, so linked only
+    # then. In `subjectOf`, not `distribution`: it's metadata, and as a FileObject it would need its own checksum.
     if "conformsTo" in schema_org_json and pub.is_published and pub.is_indexable:
         static_croissant_url = get_static_croissant_url(project_id, pub.version)
         if static_croissant_url:
@@ -787,24 +648,17 @@ def get_schema_org_json(pub, project_id, request, file_objs=None, file_sets=Fals
 
 
 def get_citation_context(pub, request):
-    """Get Dublin Core and Google Scholar (citation_*) metadata, plus the schema.org JSON-LD
-    payload, for a published project's page <head>. The citation_* tags follow the Highwire
-    Press convention Google Scholar's indexing guide documents
-    (https://scholar.google.com/intl/en/scholar/inclusion.html#indexing).
-    """
+    """Dublin Core and Google Scholar (Highwire Press citation_*) tags and JSON-LD for a published page's <head>."""
 
     file_objs = get_unique_publication_file_objs(pub)
-    # Built first so its already-resolved `url` and `distribution` (with real, absolute
-    # download URLs) can be reused below instead of recomputed.
+    # Built first so its resolved URLs can be reused below.
     schema_org_json = get_schema_org_json(pub, pub.project_id, request, file_objs)
-    # Decided on every file, before the cut below: croissant.json lists them all, so it conforms
-    # whether or not the landing page's shorter copy still does.
+    # Decided before the cut below: croissant.json lists every file, so it conforms either way.
     croissant_conforms = "conformsTo" in schema_org_json
     archive = _get_archive_file_object(pub, request)
     if _cap_file_objects(schema_org_json, archive, LANDING_PAGE_MAX_FILE_OBJECTS) and archive is None:
-        # With no ZIP to cover the files that were cut, the page's copy no longer describes the whole
-        # dataset. It stays a valid schema.org Dataset for Google, and croissant.json, linked below,
-        # is its Croissant description.
+        # Without a ZIP covering the cut files, the page's copy is incomplete: still a valid Dataset, but
+        # croissant.json is the Croissant description.
         schema_org_json.pop("conformsTo", None)
 
     base_meta = pub.value
@@ -812,41 +666,29 @@ def get_citation_context(pub, request):
     publication_date = base_meta.get("publicationDate") or base_meta.get("publication_date")
 
     citation_meta = {}
-    # Stored as either a comma-separated string or a list; normalized to the same trimmed list as
-    # the JSON-LD `keywords` and DataCite's `subjects` (projects/schema_models/keywords.py).
+    # Stored as a string or list; normalized as for JSON-LD and DataCite.
     citation_meta["keywords"] = ", ".join(normalize_keywords(base_meta.get("keywords")))
-    # Page-level (not per-entity, like `keywords` above) since og:image/twitter:image are
-    # single tags in <head>, not part of the citation_* block. The JSON-LD `image` already
-    # resolved it, so the tags and the structured data can't disagree.
+    # Page-level og:image/twitter:image, reusing the JSON-LD `image` so they can't disagree.
     citation_meta["cover_image_url"] = schema_org_json.get("image")
-    # Linked only when croissant.json claims Croissant conformance -- PublicationCroissantView 404s
-    # otherwise, so the page never links a Croissant loader to something it would reject. Even when
-    # the page's own shorter copy doesn't claim it, as then croissant.json is the full description.
+    # Linked whenever croissant.json conforms (otherwise it 404s), even if the page's trimmed copy doesn't.
     if croissant_conforms:
         citation_meta["croissant_url"] = get_croissant_url(pub.project_id, request)
-    # The web mirror's static copy (see `subjectOf` in get_schema_org_json), linked under the same
-    # conditions it's written.
+    # The web mirror's static copy (see `subjectOf`).
     citation_meta["static_croissant_url"] = (schema_org_json.get("subjectOf") or {}).get("url")
     citation_meta["entities"] = [
         {
             "title": base_meta.get("title"),
             "description": base_meta.get("description"),
-            # Bare, for citation_doi, which Google Scholar expects without a "doi:" label or resolver.
+            # Bare, as Google Scholar expects.
             "doi": normalize_doi(base_meta.get("doi")),
-            # For the visible summary's DOI link (index.html's `content` block).
+            # For the visible DOI link.
             "doi_url": doi_url(base_meta.get("doi")),
             "authors": authors,
-            # Dublin Core wants DC.identifier to be a resolvable URI, not a bare DOI -- reuse
-            # the same DOI-URL-or-landing-page value already resolved for the JSON-LD
-            # `identifier` field above instead of recomputing (and risking drift from) it here.
+            # DC.identifier must be a URI; reuse the JSON-LD `identifier` to avoid drift.
             "identifier": schema_org_json.get("identifier"),
-            # DC.rights wants a URI too -- reuse the same canonical license-deed URL already
-            # resolved (via _get_license) for the JSON-LD `license` field above, rather than
-            # re-resolving (and risking drift from) it here.
+            # DC.rights must be a URI; reuse the JSON-LD `license` to avoid drift.
             "license": schema_org_json.get("license"),
-            # One "First Last" string per author -- the template emits one <meta
-            # name="DC.creator"> tag per entry, per Dublin Core's (unqualified/simple) creator
-            # convention, the same way it already does for citation_author below.
+            # "First Last" per author; one DC.creator tag each.
             "dc_creators": [
                 name
                 for name in (
@@ -854,23 +696,19 @@ def get_citation_context(pub, request):
                 )
                 if name
             ],
-            # One "Last, First" name per author -- the template emits one <meta
-            # name="citation_author"> tag per entry, as Scholar's guide asks for -- with the
-            # publication-level institution (as in the JSON-LD `affiliation`) for the
-            # citation_author_institution tag that follows it, or "" for none.
+            # "Last, First" per author (one citation_author tag each), with the publication-level institution for
+            # citation_author_institution ("" if none).
             "citation_authors": [
                 {"name": name, "institution": (base_meta.get("institution") or "").strip()}
                 for author, name in ((author, format_citation_author(author)) for author in authors)
                 if name
             ],
-            # For DC.date: the same "YYYY-MM-DD" date already resolved for the JSON-LD
-            # `datePublished` (DataCite's Issued date too), not the stored timestamp.
+            # The JSON-LD `datePublished`, not the stored timestamp.
             "publication_date": schema_org_json.get("datePublished"),
             "citation_date": format_citation_date(publication_date),
             "pdf_url": get_citation_pdf_url(file_objs, pub.project_id, request),
             "abstract_url": schema_org_json.get("url"),
-            # For the visible summary: a readable APA citation, and the same BibTeX entry the
-            # JSON-LD gives as `citeAs`.
+            # APA citation, and the same BibTeX as `citeAs`.
             "apa_citation": get_apa_citation(base_meta, base_meta.get("doi"), pub.project_id, pub.version, request),
             "bibtex_citation": schema_org_json.get("citeAs"),
         }
@@ -881,6 +719,6 @@ def get_citation_context(pub, request):
 
 
 def dumps_json_ld(schema_org_json):
-    """Serialize a JSON-LD payload for safe embedding in a `<script>` tag."""
+    """Serialize JSON-LD for safe embedding in a `<script>` tag."""
 
     return json.dumps(schema_org_json).translate(_JSON_LD_HTML_ESCAPES)

@@ -20,20 +20,13 @@ from portal.apps.publications.models import Publication
 class Command(BaseCommand):
     """Re-send DataCite metadata for publications that already have a DOI
 
-    get_datacite_json's payload is only sent when a publication is (re)published, so a
-    DOI minted before that payload changed (e.g. before rightsList, subjects, creator `name` and ORCID
-    nameIdentifiers were added) keeps its old metadata. This rebuilds the payload from each stored
-    Publication, exactly as publish_publication_doi does, and updates the DOI in place. The DOI's state
-    (draft/findable) isn't changed, and its publicationYear is left as originally registered. The
-    payload is merged with what DataCite already holds (merge_registered_metadata), so metadata the
-    publication doesn't carry -- e.g. a pre-portal DOI's subjects and ORCIDs -- is kept.
+    The payload is only sent on (re)publish, so older DOIs keep stale metadata (e.g. from before rightsList,
+    subjects, creator `name` and ORCIDs). This rebuilds it from each Publication as publish_publication_doi does and
+    updates the DOI in place, without changing its state or publicationYear, merged with DataCite's copy so
+    metadata the publication lacks (e.g. a pre-portal DOI's subjects/ORCIDs) is kept.
 
-    Also rewrites each publication's static croissant.json on the web mirror
-    (write_publication_croissant_file), whether or not it has a DOI, so it carries the same metadata
-    as the landing page. With --dry-run nothing is written.
-
-    A DOI that isn't under this portal's DataCite prefix (e.g. a prod DOI in pprd's copied data) is
-    skipped, since this portal's DataCite account can't update it.
+    Also rewrites each static croissant.json, DOI or not. --dry-run writes nothing. DOIs outside this portal's
+    prefix (e.g. prod's in pprd) are skipped.
 
     Examples:
 
@@ -99,9 +92,8 @@ class Command(BaseCommand):
 
             try:
                 pub_graph = nx.node_link_graph(publication.tree)
-                # A publication made before publish_project stored its publication date has none in
-                # its tree, so its row's `created` stands in. It's only sent when the DOI has no Issued
-                # date registered: merge_registered_metadata keeps a registered one.
+                # Older publications have no stored date in the tree, so the row's `created` stands in; it's only
+                # used if DataCite has no Issued date registered.
                 root_value = pub_graph.nodes["NODE_ROOT"]["value"]
                 if not (root_value.get("publicationDate") or root_value.get("publication_date")):
                     root_value["publicationDate"] = publication.created
@@ -110,8 +102,7 @@ class Command(BaseCommand):
                 failed.append(publication.project_id)
                 self.stderr.write(f"Failed {label} ({doi}): couldn't build its DataCite metadata: {e}")
                 continue
-            # upsert_datacite_json drops this for an update anyway; dropped here too so --dry-run prints
-            # exactly what's sent.
+            # upsert_datacite_json drops it anyway; dropped here so --dry-run prints exactly what's sent.
             datacite_json.pop("publicationYear", None)
 
             if options["dry_run"]:
@@ -124,8 +115,8 @@ class Command(BaseCommand):
                 self.stdout.write(f"Would update {doi} ({label}):\n{json.dumps(merged, indent=2)}")
                 continue
 
-            # A rejected update (e.g. a 422 schema error) raises DataCiteError, with DataCite's own
-            # error details in its message; a network failure raises a requests exception.
+            # Rejections (e.g. a 422) raise DataCiteError with DataCite's details; network failures raise requests
+            # exceptions.
             try:
                 upsert_datacite_json(datacite_json, doi=doi)
             except Exception as e:

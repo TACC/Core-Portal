@@ -85,8 +85,7 @@ def test_dry_run_does_nothing(publications, mock_archive, mock_poll, mock_load):
 
 
 def test_old_archive_app_version_is_a_command_error(publications, mocker, mock_poll):
-    """archive_publication_files refuses checksum_only on an app < 0.0.3 (it would re-run the full
-    archive); the command surfaces that instead of a traceback, before submitting anything."""
+    """An app < 0.0.3 refusal is reported cleanly, not as a traceback, before anything is submitted."""
     mocker.patch(f"{DIR}.archive_publication_files", side_effect=ValueError("doesn't support checksumOnly"))
 
     with pytest.raises(CommandError, match="doesn't support checksumOnly"):

@@ -1,9 +1,7 @@
 {% extends "base.html" %}
 {% load static %}
 {% comment %}
-  Everything the workbench page renders except how it loads the client app, shared by index.html (the
-  deployed template, which loads Vite or the client build) and index.j2 (the template CI and the tests
-  render, which loads no client assets).
+  The workbench page minus client-app loading, shared by index.html (deployed) and index.j2 (CI/tests, no assets).
 {% endcomment %}
 {% block google_citation_meta %}
   {% if citation_context %}
@@ -20,16 +18,10 @@
           <meta name="DC.creator" content="{{ creator }}">
           {% endfor %}
           <meta name="DC.type" content="dataset">
-          {% comment %}
-            Google Scholar indexing tags: https://scholar.google.com/intl/en/scholar/inclusion.html#indexing
-            Scholar requires at least one author and a publication date, so without both none are emitted.
-          {% endcomment %}
+          {% comment %}Scholar requires an author and a publication date, so without both none are emitted.{% endcomment %}
           {% if entity.citation_authors and entity.citation_date %}
           <meta name="citation_title" content="{{ entity.title }}">
-          {% comment %}
-            Highwire Press tags pair an institution with the citation_author just before it, so each
-            author's institution must follow that author's own tag.
-          {% endcomment %}
+          {% comment %}Highwire Press pairs each institution with the preceding citation_author.{% endcomment %}
           {% for author in entity.citation_authors %}
           <meta name="citation_author" content="{{ author.name }}">
           {% if author.institution %}<meta name="citation_author_institution" content="{{ author.institution }}">{% endif %}
@@ -45,9 +37,7 @@
           {% endif %}
       {% endfor %}
       {% if schema_org_json %}
-      {% comment %}
-        The same JSON-LD as a standalone document, for Croissant loaders. Only set when it conforms.
-      {% endcomment %}
+      {% comment %}Standalone JSON-LD for Croissant loaders; set only when it conforms.{% endcomment %}
       {% if citation_context.croissant_url %}
       <link rel="alternate" type="application/ld+json" href="{{ citation_context.croissant_url }}">
       {% endif %}
@@ -61,10 +51,9 @@
   {% endif %}
 {% endblock %}
 {% comment %}
-  These blocks render inside <title> and meta `content` attributes, so each stays on one line.
-  robots: max-image-preview:large lets Search show the cover image at full size. A withdrawn or mid-publish
-  publication (`noindex_publication`) is always noindex. Landing pages and the catalog page (`catalog_page`)
-  name the publisher rather than the portal namespace.
+  These render inside <title>/meta `content`, so each stays on one line. max-image-preview:large allows full-size
+  cover images. `noindex_publication` (withdrawn or mid-publish) is always noindex. Landing and catalog pages name
+  the publisher, not the portal namespace.
 {% endcomment %}
 {% block robots %}{% if citation_context or catalog_page %}<meta name="robots" content="index, follow, max-image-preview:large">{% elif noindex_publication %}<meta name="robots" content="noindex, follow">{% else %}{{ block.super }}{% endif %}{% endblock %}
 {% block title %}{% if citation_context.entities.0.title %}{{ citation_context.entities.0.title }} | {{ publisher|default:settings.PORTAL_NAMESPACE }}{% elif catalog_page %}Published datasets | {{ publisher|default:settings.PORTAL_NAMESPACE }}{% else %}Workbench{% endif %}{% endblock %}
@@ -82,8 +71,8 @@
 {% block content %}
   <div id="react-root">
     {% comment %}
-      The dataset's summary, for crawlers that don't run JavaScript (Scholar wants the abstract on the page) and so
-      the structured data matches visible content. The client app replaces it on mount.
+      Summary for crawlers without JavaScript (Scholar wants the abstract on the page; structured data must match
+      visible content). Replaced by the client app on mount.
     {% endcomment %}
     {% for entity in citation_context.entities %}
       <article>
@@ -95,10 +84,7 @@
         {% if entity.bibtex_citation %}<pre>{{ entity.bibtex_citation }}</pre>{% endif %}
       </article>
     {% endfor %}
-    {% comment %}
-      The catalog page's list of every published dataset, for crawlers that don't run JavaScript. Replaced by
-      the client app's own browse view on mount, like the summary above.
-    {% endcomment %}
+    {% comment %}Catalog list for crawlers without JavaScript; replaced by the client's browse view on mount.{% endcomment %}
     {% if catalog_page %}
       <section>
         <h1>Published datasets</h1>

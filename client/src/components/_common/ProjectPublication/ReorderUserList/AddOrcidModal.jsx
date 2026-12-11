@@ -8,9 +8,7 @@ import FormField from '_common/Form/FormField';
 
 const ORCID_PATTERN = /^\d{4}-\d{4}-\d{4}-\d{3}[0-9X]$/i;
 
-// ISO 7064 MOD 11-2 check character, as the server's normalize_orcid_id
-// checks it (projects/schema_models/orcid.py). An iD that fails it is
-// left out of DataCite and the landing page, so catch typos here.
+// ISO 7064 MOD 11-2 check, as on the server, which drops iDs that fail it.
 export const hasValidOrcidChecksum = (value) => {
   const digits = (value || '').replace(/-/g, '').toUpperCase();
   if (digits.length !== 16) {
