@@ -1,2 +1,10 @@
 User-agent: *
 Disallow: /admin/
+
+# Local development only: deployed portals serve Camino's robots.txt, or their own from
+# Core-Portal-Deployments (DPMP's).
+#
+# /sitemap.xml is Core-CMS's; /published-datasets/sitemap.xml is the published datasets', which
+# crawlers only find through this file. nginx.conf fills in the host on the Sitemap: lines.
+Sitemap: https://__SERVER_NAME__/sitemap.xml
+Sitemap: https://__SERVER_NAME__/published-datasets/sitemap.xml

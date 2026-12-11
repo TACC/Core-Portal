@@ -27,6 +27,7 @@ from django.views.generic.base import TemplateView
 from impersonate import views as impersonate_views
 
 from portal.apps.auth.views import tapis_oauth as login
+from portal.apps.public_data.views import SitemapView
 from portal.views.views import health_check, serve_docs
 from portal.views.views import project_version as portal_version
 
@@ -98,6 +99,13 @@ urlpatterns = [
     ),
     path("workbench/", include("portal.apps.workbench.urls", namespace="workbench")),
     path("public-data/", include("portal.apps.public_data.urls", namespace="public")),
+    # Published-datasets sitemap. Not /sitemap.xml, which is Core-CMS's; beside the landing pages
+    # it lists, per the sitemap protocol's same-path rule. Before the published-datasets/ include,
+    # whose index_fallback would otherwise swallow it.
+    path("published-datasets/sitemap.xml", SitemapView.as_view(), name="sitemap"),
+    # Numbered sitemap files, listed by sitemap.xml's <sitemapindex> once there are more
+    # publications than one sitemap file may hold (SitemapView's docstring).
+    path("published-datasets/sitemap-<int:page>.xml", SitemapView.as_view(), name="sitemap_page"),
     path("published-datasets/", include("portal.apps.public_data.urls", namespace="publications")),
     path("request-access/", include("portal.apps.request_access.urls", namespace="request_access")),
     path("user-news/", include("portal.apps.news.urls", namespace="news")),

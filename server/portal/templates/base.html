@@ -1,19 +1,57 @@
 {% load static %}
 <!DOCTYPE html>
-<html>
+<html lang="en">
   <head>
-    {% include 'includes/analytics.html' %}
     <meta charset="utf-8">
+    {% comment %}Analytics as early as Google advises, but after charset, which must come first.{% endcomment %}
+    {% include 'includes/analytics.html' %}
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <title>{% block title %}{% endblock %}</title>
-    <meta name="viewport" content="width=device-width">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    {% comment %}
+      Overridable on landing pages (which set `canonical_url`) and on portals that set PORTAL_NOINDEX_APP_SHELL
+      (DPMP); other portals keep their site description.
+    {% endcomment %}
+    {% if canonical_url or settings.PORTAL_NOINDEX_APP_SHELL %}
+    <meta name="description" content="{% block meta_description %}{% if settings.PORTAL_NOINDEX_APP_SHELL %}Explore published research datasets and computational tools on {{ settings.PORTAL_NAMESPACE }}.{% else %}{{ site.description }}{% endif %}{% endblock %}">
+    {% else %}
     <meta name="description" content="{{ site.description }}">
+    {% endif %}
+    {% comment %}
+      With PORTAL_NOINDEX_APP_SHELL (DPMP), the client app's shell -- served for any URL without server-rendered
+      content -- is noindex, so only landing pages and the catalog (index_base.html's robots block) are indexed.
+      "follow" keeps its nav links crawlable. Other portals emit no robots tag. The block holds the whole tag.
+    {% endcomment %}
+    {% block robots %}{% if settings.PORTAL_NOINDEX_APP_SHELL %}<meta name="robots" content="noindex, follow">{% endif %}{% endblock %}
+    {% comment %}
+      Open Graph / Twitter Card link previews, on landing pages and on portals that set PORTAL_NOINDEX_APP_SHELL.
+      Only landing pages have an image (their cover image). Twitter reads the og: tags for anything without a
+      twitter: one, so only twitter:card and twitter:image are set.
+    {% endcomment %}
+    {% if canonical_url or settings.PORTAL_NOINDEX_APP_SHELL %}
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="{% block og_site_name %}{{ settings.PORTAL_NAMESPACE }}{% endblock %}">
+    {% comment %}The page's `lang="en"`, in og:locale's language_TERRITORY form.{% endcomment %}
+    <meta property="og:locale" content="en_US">
+    {% comment %}A landing page's `canonical_url` is its JSON-LD `url`; elsewhere, the request's URL.{% endcomment %}
+    <meta property="og:url" content="{% if canonical_url %}{{ canonical_url }}{% else %}{{ request.scheme }}://{{ request.get_host }}{{ request.path }}{% endif %}">
+    <meta property="og:title" content="{% block og_title %}Workbench{% endblock %}">
+    <meta property="og:description" content="{% block og_description %}Explore published research datasets and computational tools on {{ settings.PORTAL_NAMESPACE }}.{% endblock %}">
+    {% block og_image %}{% endblock %}
+    {% comment %}"summary_large_image" when there's an image (index_base.html), "summary" otherwise.{% endcomment %}
+    <meta name="twitter:card" content="{% block twitter_card %}summary{% endblock %}">
+    {% endif %}
     {% if settings.PORTAL_ICON_FILENAME %}
     <link rel="icon" href="{{ settings.PORTAL_ICON_FILENAME }}">
     {% else %}
     <link rel="icon" href="{% static 'img/favicon.ico' %}">
     {% endif %}
-    <link rel="canonical" href="{{request.get_full_path}}">
+    {% comment %}
+      A landing page's own `canonical_url`. Otherwise, on a portal that sets PORTAL_NOINDEX_APP_SHELL, the
+      absolute URL without its query string, so tracking or filter parameters don't each claim a canonical
+      URL; other portals keep the request's full path, as before.
+    {% endcomment %}
+    <link rel="canonical" href="{% if canonical_url %}{{ canonical_url }}{% elif settings.PORTAL_NOINDEX_APP_SHELL %}{{ request.scheme }}://{{ request.get_host }}{{ request.path }}{% else %}{{request.get_full_path}}{% endif %}">
     <base href="/">
     {% block head_extra %}{% endblock %}
     <style>
@@ -23,16 +61,13 @@
       @import url("/static/site_cms/css/build/core-styles.header.css") layer(header);
     </style>
     {% if settings.PORTAL_CSS_FILENAMES|length %}
-    <!-- Project CSS -->
+    {% comment %}Project CSS{% endcomment %}
       {% for stylesheet in settings.PORTAL_CSS_FILENAMES %}
       <link rel="stylesheet" href="{{ stylesheet }}">
       {% endfor %}
     {% endif %}
     {% block styles %}{% endblock %}
-    <!-- used in general search -->
-    <meta name="keywords" content=""> <!-- related experiements, subject; used in search -->
-    <meta name="author" content=""> <!-- author names -->
-    <!-- used in google citation -->
+    {% comment %}used in google citation{% endcomment %}
     {% block google_citation_meta %}{% endblock %}
   </head>
   <body>
@@ -45,7 +80,7 @@
     {% include 'includes/footer.html' %}
     {% include 'includes/cms_ui.html' %}
     {% block scripts %}{% endblock %}
-    <!-- Bootstrap JS -->
+    {% comment %}Bootstrap JS{% endcomment %}
     <script src="https://cdn.jsdelivr.net/npm/jquery@3.5.1/dist/jquery.slim.min.js" integrity="sha384-DfXdz2htPH0lsSSs5nCTpuj/zy4C+OGpamoFVy38MVBnE+IbbVYUew+OrCXaRkfj" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/@popperjs/core@2.10.2/dist/umd/popper.min.js" integrity="sha384-7+zCNj/IqJ95wo16oMtfsKbZ9ccEh31eOz1HGyDuCQ6wgnyJNSYdrPa03rtR1zdB" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.min.js" integrity="sha384-QJHtvGhmr9XOIpI6YVutG+2QOK9T+ZnN4kzFN1RtK3zEFEIsxhlmWl5/YESvpZ13" crossorigin="anonymous"></script>
