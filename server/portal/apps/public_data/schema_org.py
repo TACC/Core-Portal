@@ -1,9 +1,12 @@
 """Landing-page metadata: schema.org/Croissant JSON-LD and Dublin Core/Google Scholar tags."""
 
+import calendar
 import copy
+import datetime
 import json
 import logging
 import mimetypes
+import re
 from urllib.parse import quote
 
 from django.conf import settings
@@ -154,6 +157,85 @@ def _get_date_published(base_meta, project_id):
     if stored:
         logger.warning(f"Publication {project_id} has a publication date that isn't an ISO date: {stored!r}.")
     return stored
+
+
+def _get_entity_values(pub):
+    """The `value` of every node in `pub.tree` (project root and each entity)."""
+
+    return [node.get("value") or {} for node in (pub.tree or {}).get("nodes", [])]
+
+
+def _get_text(value, key):
+    """An entity value's trimmed text field, or "" if unset or not a string."""
+
+    text = value.get(key)
+    return text.strip() if isinstance(text, str) else ""
+
+
+def _get_spatial_coverage(entity_values):
+    """A name-only Place per distinct location, for `spatialCoverage`. DPMP samples store free text without
+    coordinates: `geographical_location`, else the coarser `geographic_origin`.
+    """
+
+    names = []
+    for value in entity_values:
+        name = _get_text(value, "geographicalLocation") or _get_text(value, "geographicOrigin")
+        if name and name not in names:
+            names.append(name)
+    return [{"@type": "Place", "name": name} for name in names]
+
+
+def _get_iso_8601_date_bounds(text):
+    """First and last day an ISO 8601 year, year-month, date or date-time covers, or None."""
+
+    # fromisoformat accepts a space before the time; ISO 8601 doesn't.
+    if not text or any(char.isspace() for char in text):
+        return None
+    try:
+        if re.fullmatch(r"\d{4}", text):
+            year = int(text)
+            return datetime.date(year, 1, 1), datetime.date(year, 12, 31)
+        if re.fullmatch(r"\d{4}-\d{2}", text):
+            year, month = (int(part) for part in text.split("-"))
+            return datetime.date(year, month, 1), datetime.date(year, month, calendar.monthrange(year, month)[1])
+        day = datetime.datetime.fromisoformat(text).date()
+    except ValueError:
+        return None
+    return day, day
+
+
+def _get_iso_8601_coverage(text):
+    """Parse an ISO 8601 date or "start/end" interval into (first day, last day, start text, end text), or None if
+    invalid or the interval ends before it starts."""
+
+    parts = text.split("/")
+    if len(parts) > 2:
+        return None
+    bounds = [_get_iso_8601_date_bounds(part) for part in parts]
+    if None in bounds:
+        return None
+    first_day, last_day = bounds[0][0], bounds[-1][1]
+    if first_day > last_day:
+        return None
+    return first_day, last_day, parts[0], parts[-1]
+
+
+def _get_temporal_coverage(entity_values):
+    """`temporalCoverage` spanning every entity's `date_of_collection`: one date, or an earliest/latest interval.
+    Non-ISO free text is skipped without logging (common in legacy DPMP data). `date_of_creation` is ignored: it
+    says nothing about the period the data covers.
+    """
+
+    coverages = []
+    for value in entity_values:
+        coverage = _get_iso_8601_coverage(_get_text(value, "dateOfCollection"))
+        if coverage:
+            coverages.append(coverage)
+    if not coverages:
+        return None
+    start_text = min(coverages, key=lambda coverage: coverage[0])[2]
+    end_text = max(coverages, key=lambda coverage: coverage[1])[3]
+    return start_text if start_text == end_text else f"{start_text}/{end_text}"
 
 
 def _named_node(node_type, name, url):
@@ -383,6 +465,7 @@ def get_schema_org_json(pub, project_id, request, file_objs=None, file_sets=Fals
     doi = base_meta.get("doi")
     if file_objs is None:
         file_objs = get_unique_publication_file_objs(pub)
+    entity_values = _get_entity_values(pub)
 
     # A publication with no files is legitimate; files missing from `distribution` are warned about below.
     has_files = any(file_obj.get("type") in ("file", "dir") for file_obj in file_objs)
@@ -451,6 +534,9 @@ def get_schema_org_json(pub, project_id, request, file_objs=None, file_sets=Fals
         "keywords": normalize_keywords(base_meta.get("keywords")),
         # The dataset's language; matches DC.language, citation_language and DataCite.
         "inLanguage": "en",
+        # From the entities' metadata (DPMP samples), not the project's.
+        "spatialCoverage": _get_spatial_coverage(entity_values),
+        "temporalCoverage": _get_temporal_coverage(entity_values),
         # Date only, as in DataCite and citation_publication_date.
         "datePublished": _get_date_published(base_meta, project_id),
         # Also the sitemap's <lastmod>, so it tracks every republish.

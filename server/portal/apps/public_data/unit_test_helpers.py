@@ -165,3 +165,14 @@ CATALOG_PATH = "/published-datasets/"
 
 def _catalog_links(body):
     return re.findall(r'<li><a href="([^"]*)">([^<]*)</a></li>', _react_root(body))
+
+
+def sample_tree(*sample_values):
+    """A `tree` with the root and one sample node per value, stored camelCase as publish_project does."""
+
+    nodes = [{"id": "NODE_ROOT", "value": valid_base_meta()}]
+    nodes += [
+        {"id": f"sample-{index}", "value": {"name": f"Sample {index}", "dataType": "sample", **value}}
+        for index, value in enumerate(sample_values)
+    ]
+    return {"nodes": nodes}
