@@ -10,6 +10,9 @@ from django.urls import reverse
 # First archive app version that writes sha256 manifests (Croissant checksums) and supports checksumOnly.
 ARCHIVE_APP_CHECKSUM_MIN_VERSION = (0, 0, 3)
 
+# First archive app version that writes the CSV/TSV header manifest (manifest-columns.txt) for `recordSet`.
+ARCHIVE_APP_COLUMNS_MIN_VERSION = (0, 0, 4)
+
 
 def archive_app_version_at_least(minimum):
     """Whether PORTAL_PUBLICATION_ARCHIVE_APP_VERSION is at least `minimum` (int tuple); False if unset or invalid."""

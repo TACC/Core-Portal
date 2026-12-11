@@ -363,6 +363,8 @@ The deployment also needs:
 - `_PORTAL_PUBLICATION_ARCHIVE_APP_VERSION` 0.0.3 or later for file checksums (Croissant conformance), 0.0.4 or later for CSV/TSV `recordSet`s. The first line of each CSV/TSV file is taken as its header row.
 - Optionally, a `cache-map.http.conf` letting crawlers cache the sitemap, `croissant.json` and cover images; never landing pages.
 
+`manage.py check` warns when a setting above is missing (`public_data.W001`–`W004`).
+
 Landing pages carry Google Scholar's `citation_*` tags, but Scholar may not index datasets; Google Dataset Search is the main target.
 
 #### Best Practices
