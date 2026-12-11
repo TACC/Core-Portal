@@ -17,7 +17,7 @@ from portal.apps.public_data.origin import get_configured_origin
 from portal.apps.publications.utils import (
     get_landing_page_path,
     get_publication_date,
-    get_published_workspace_id,
+    get_published_system_id,
     get_publisher_name,
 )
 
@@ -71,18 +71,9 @@ def _check_datacite_response(res, action):
     if res.ok and body is not None and not errors:
         return body
 
-    if errors and not isinstance(errors, list):
-        errors = [errors]
     if errors:
-        detail = "; ".join(
-            (
-                ": ".join(str(part) for part in (error.get("source"), error.get("title")) if part)
-                if isinstance(error, dict)
-                else ""
-            )
-            or json.dumps(error)
-            for error in errors
-        )
+        errors = errors if isinstance(errors, list) else [errors]
+        detail = "; ".join(_describe_datacite_error(error) for error in errors)
     elif body is None:
         detail = f"non-JSON response: {res.text[:200]!r}"
     else:
@@ -94,10 +85,14 @@ def _check_datacite_response(res, action):
     )
 
 
-def _get_subjects(base_meta):
-    """DataCite `subjects` from the publication's `keywords`, normalized as for the landing page."""
+def _describe_datacite_error(error):
+    """A JSON:API error as "source: title", or as JSON if it has neither."""
 
-    return [{"subject": keyword} for keyword in normalize_keywords(base_meta.get("keywords"))]
+    if isinstance(error, dict):
+        described = ": ".join(str(error[key]) for key in ("source", "title") if error.get(key))
+        if described:
+            return described
+    return json.dumps(error)
 
 
 def _get_rights_list(base_meta, project_id):
@@ -134,17 +129,6 @@ def _get_rights_list(base_meta, project_id):
     return [rights]
 
 
-def _get_issued_date(base_meta):
-    """The publication's "YYYY-MM-DD" issue date for DataCite `dates` (and `publicationYear`).
-
-    publish_project writes it into the tree first: the stored first-publish date on a republish, else the published
-    project's `created`. Parsed like the landing page's `datePublished`. Returns None if unusable rather than
-    guessing today, which would overwrite an older DOI's real Issued date.
-    """
-
-    return get_publication_date(base_meta)
-
-
 def get_datacite_url(project_id: str, version: int | None = None):
     """The landing-page URL a DOI resolves to: the version's system id under PORTAL_PUBLICATION_DATACITE_URL_PREFIX
     if that's absolute (DPMP's canonical URL; other portals unchanged), else the landing page path on
@@ -153,8 +137,7 @@ def get_datacite_url(project_id: str, version: int | None = None):
 
     prefix = settings.PORTAL_PUBLICATION_DATACITE_URL_PREFIX
     if get_configured_origin():
-        workspace_id = get_published_workspace_id(project_id, version)
-        return f"{prefix.rstrip('/')}/{settings.PORTAL_PROJECTS_PUBLISHED_SYSTEM_PREFIX}.{workspace_id}"
+        return f"{prefix.rstrip('/')}/{get_published_system_id(project_id, version)}"
 
     origin = settings.VANITY_BASE_URL
     if not origin:
@@ -163,7 +146,6 @@ def get_datacite_url(project_id: str, version: int | None = None):
             "nor VANITY_BASE_URL is configured -- refusing to mint a DataCite "
             "DOI without a real landing-page URL to register it against."
         )
-    # A republish's DOI points at its canonical `vN` URL.
     return f"{origin}{get_landing_page_path(project_id, version)}"
 
 
@@ -184,7 +166,6 @@ def get_datacite_json(pub_graph: nx.DiGraph, project_id: str, version: int | Non
 
     author_attr = []
 
-    # Whitespace-only counts as unset.
     institution = (base_meta.get("institution") or "").strip() or None
 
     for author in base_meta.get("authors", []):
@@ -199,7 +180,6 @@ def get_datacite_json(pub_graph: nx.DiGraph, project_id: str, version: int | Non
             "name": ", ".join(part for part in (last_name, first_name) if part),
             "nameType": "Personal",
         }
-        # Omitted when empty: unknown, not blank.
         if first_name:
             creator["givenName"] = first_name
         if last_name:
@@ -237,7 +217,6 @@ def get_datacite_json(pub_graph: nx.DiGraph, project_id: str, version: int | Non
         {
             "descriptionType": "Abstract",
             "description": base_meta["description"],
-            # BCP-47 code, matching `language`.
             "lang": "en",
         }
     ]
@@ -253,16 +232,17 @@ def get_datacite_json(pub_graph: nx.DiGraph, project_id: str, version: int | Non
         )
     datacite_json["publisher"] = publisher
 
-    # The year comes from the Issued date so they (and citeAs) agree; upsert_datacite_json drops it on update.
-    # With no known date both are omitted, keeping DataCite's existing dates.
-    issued_date = _get_issued_date(base_meta)
+    # publish_project writes the first publish's date into the tree. The year comes from it so they (and citeAs)
+    # agree; upsert_datacite_json drops it on update. With no usable date both are omitted rather than guessing
+    # today, keeping DataCite's existing (real) Issued date.
+    issued_date = get_publication_date(base_meta)
     if issued_date:
         datacite_json["publicationYear"] = int(issued_date[:4])
         datacite_json["dates"] = [{"date": issued_date, "dateType": "Issued"}]
     else:
         logger.warning(f"Publication {project_id} has no publication date; sending DataCite no Issued date.")
 
-    datacite_json["subjects"] = _get_subjects(base_meta)
+    datacite_json["subjects"] = [{"subject": keyword} for keyword in normalize_keywords(base_meta.get("keywords"))]
     datacite_json["rightsList"] = _get_rights_list(base_meta, project_id)
     if version is not None:
         datacite_json["version"] = str(version)
@@ -270,7 +250,6 @@ def get_datacite_json(pub_graph: nx.DiGraph, project_id: str, version: int | Non
     # Where doi.org redirects.
     datacite_json["url"] = get_datacite_url(project_id, version)
     datacite_json["prefix"] = settings.PORTAL_PUBLICATION_DATACITE_SHOULDER
-    # Sent on every create and update.
     datacite_json["schemaVersion"] = DATACITE_SCHEMA_VERSION
 
     # A BCP-47 / ISO 639-1 code, matching DC.language, citation_language and `inLanguage`.

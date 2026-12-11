@@ -28,7 +28,11 @@ from portal.apps.projects.workspace_operations.project_publish_operations import
 )
 from portal.apps.projects.workspace_operations.shared_workspace_operations import create_publication_workspace
 from portal.apps.publications.models import Publication, PublicationRequest
-from portal.apps.publications.utils import get_published_workspace_id, is_publication_license_required
+from portal.apps.publications.utils import (
+    get_published_system_id,
+    get_published_workspace_id,
+    is_publication_license_required,
+)
 from portal.exceptions.api import ApiException
 from portal.libs.elasticsearch.docs.base import IndexedPublication
 from portal.views.base import BaseApiView
@@ -296,7 +300,7 @@ class PublicationPublishView(BaseApiView):
         # The review project's metadata is what gets published, so check its license.
         _require_license(source_system_id)
         published_workspace_id = f"{project_id}"
-        published_system_id = f"{settings.PORTAL_PROJECTS_PUBLISHED_SYSTEM_PREFIX}.{published_workspace_id}"
+        published_system_id = get_published_system_id(project_id, 1)
 
         try:
             create_publication_workspace(
@@ -368,7 +372,7 @@ class PublicationVersionView(BaseApiView):
         source_system_id = f"{settings.PORTAL_PROJECTS_REVIEW_SYSTEM_PREFIX}.{project_id}"
         _require_license(source_system_id)
         published_workspace_id = get_published_workspace_id(project_id, version)
-        published_system_id = f"{settings.PORTAL_PROJECTS_PUBLISHED_SYSTEM_PREFIX}.{published_workspace_id}"
+        published_system_id = get_published_system_id(project_id, version)
 
         logger.debug(f"Publishing {project_id} v{version} to workspace {published_workspace_id}.")
 

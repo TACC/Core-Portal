@@ -31,6 +31,7 @@ from portal.apps.publications.models import Publication
 from portal.apps.publications.utils import (
     get_archive_zip_path,
     get_landing_namespace,
+    get_published_system_id,
     get_published_workspace_id,
     get_publisher_name,
 )
@@ -93,6 +94,8 @@ class IndexView(TemplateView):
                     context["publisher"] = get_publisher_name()
                     # The JSON-LD `url`, so canonical/og:url match it whatever the request's host or version.
                     context["canonical_url"] = schema_org_json.get("url")
+                    entity = citation_context["entities"][0]
+                    context.update(_get_page_meta(entity["title"], entity["description"]))
             except Publication.DoesNotExist:
                 # A real 404, not a soft 404 (app shell at 200), which Google discourages.
                 raise Http404(f"No publication found for project {project_id}")
@@ -106,6 +109,9 @@ class IndexView(TemplateView):
             context["catalog_datasets"] = _get_catalog_datasets(self.request)
             context["publisher"] = get_publisher_name()
             context["canonical_url"] = f"{get_publication_origin(self.request)}{self.request.path}"
+            context.update(
+                _get_page_meta("Published datasets", f"Browse the research datasets published by {_get_site_name()}.")
+            )
         context["setup_complete"] = (
             False if self.request.user.is_anonymous else self.request.user.profile.setup_complete
         )
@@ -133,6 +139,19 @@ class IndexView(TemplateView):
         """
 
         return get_landing_namespace() == "publications" and self.request.path == reverse("publications:index_fallback")
+
+
+def _get_site_name():
+    """The name landing and catalog pages carry: the publisher, else the portal namespace."""
+
+    return get_publisher_name() or settings.PORTAL_NAMESPACE
+
+
+def _get_page_meta(title, description):
+    """Context for a landing or catalog page's <title>, descriptions and og:site_name, which name the publisher."""
+
+    site_name = _get_site_name()
+    return {"site_name": site_name, "page_title": f"{title} | {site_name}", "page_description": description}
 
 
 def _get_catalog_datasets(request):
@@ -167,14 +186,6 @@ def _is_publication_file_path(pub, path):
         if file_obj.get("type") == "dir" and path.startswith(f"{file_obj_path}/"):
             return True
     return False
-
-
-def _get_published_system_id(project_id, version):
-    """The Tapis system for the current version, matching publish_project: `{prefix}.{project_id}` for v1, else
-    `...v{version}`. Publication.version only advances once the files are in place, so this matches the metadata.
-    """
-
-    return f"{settings.PORTAL_PROJECTS_PUBLISHED_SYSTEM_PREFIX}.{get_published_workspace_id(project_id, version)}"
 
 
 def _stream_published_file(system, path):
@@ -212,7 +223,6 @@ def _stream_published_file(system, path):
 
     file_name = posixpath.basename(path)
     content_type, _ = mimetypes.guess_type(file_name)
-    # PDFs and cover images render inline; anything else downloads.
     inline = content_type in _INLINE_FILE_CONTENT_TYPES
     response = StreamingHttpResponse(body(), content_type=content_type if inline else "application/octet-stream")
     response["Content-Disposition"] = content_disposition_header(not inline, file_name)
@@ -264,7 +274,8 @@ class PublicationFileDownloadView(PublishedDatasetsMountMixin, View):
             web_url = get_published_web_url(f"{get_published_workspace_id(project_id, pub.version)}/{path}")
             if web_url:
                 return HttpResponseRedirect(web_url)
-        return _stream_published_file(_get_published_system_id(project_id, pub.version), path)
+        # Publication.version only advances once the files are in place, so this system holds them.
+        return _stream_published_file(get_published_system_id(project_id, pub.version), path)
 
 
 class PublicationCoverImageView(PublishedDatasetsMountMixin, View):
@@ -350,7 +361,6 @@ class SitemapView(View):
     def get(self, request, *args, page=None, **kwargs):
         entries = self._get_entries(request)
         if not entries:
-            # An empty <urlset/> is invalid, so there's no sitemap.
             raise Http404("No published datasets to list.")
         return HttpResponse(render_sitemap(request, entries, page), content_type="application/xml")
 

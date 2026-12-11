@@ -4,12 +4,12 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
+from portal.apps.projects.management.publications import add_publication_arguments, get_publications
 from portal.apps.projects.models.project_metadata import ProjectMetadata
 from portal.apps.projects.schema_models import constants
 from portal.apps.projects.schema_models.license_urls import resolve_license_url
 from portal.apps.projects.workspace_operations.project_publish_operations import write_publication_croissant
-from portal.apps.publications.models import Publication
-from portal.apps.publications.utils import get_published_workspace_id
+from portal.apps.publications.utils import get_published_system_id
 from portal.apps.search.tasks import index_publication
 
 DEFAULT_LICENSE = "ODC-BY 1.0"
@@ -61,8 +61,7 @@ class Command(BaseCommand):
     help = "Backfill a license on published projects that have none, so their metadata conforms to Croissant."
 
     def add_arguments(self, parser):
-        parser.add_argument("project_ids", nargs="*", help="Publication project ids, e.g. DRP-1149.")
-        parser.add_argument("--all", action="store_true", help="Every published publication.")
+        add_publication_arguments(parser)
         parser.add_argument(
             "--license",
             default=DEFAULT_LICENSE,
@@ -71,23 +70,13 @@ class Command(BaseCommand):
         parser.add_argument("--dry-run", action="store_true", help="List the changes without making them.")
 
     def handle(self, *args, **options):
-        project_ids = options["project_ids"]
-        if bool(project_ids) == options["all"]:
-            raise CommandError("Pass either one or more project ids, or --all.")
-
+        publications = get_publications(options)
         default_license = options["license"].strip()
         if not resolve_license_url(default_license):
             raise CommandError(
                 f"--license {default_license!r} has no license-deed URL (projects/schema_models/license_urls.py "
                 "or PORTAL_PUBLICATION_LICENSE_URLS), so it wouldn't conform to schema.org/Croissant."
             )
-
-        publications = Publication.objects.filter(is_published=True).order_by("project_id")
-        if project_ids:
-            publications = publications.filter(project_id__in=project_ids)
-            missing = sorted(set(project_ids) - set(publications.values_list("project_id", flat=True)))
-            if missing:
-                raise CommandError(f"No published publication found for: {', '.join(missing)}")
 
         updated = []
         unmapped = []
@@ -143,10 +132,7 @@ class Command(BaseCommand):
             return None
 
         source_project = _get_project(f"{settings.PORTAL_PROJECTS_SYSTEM_PREFIX}.{publication.project_id}")
-        published_project = _get_project(
-            f"{settings.PORTAL_PROJECTS_PUBLISHED_SYSTEM_PREFIX}."
-            f"{get_published_workspace_id(publication.project_id, publication.version)}"
-        )
+        published_project = _get_project(get_published_system_id(publication.project_id, publication.version))
 
         source_license = _license_of(source_project.value) if source_project else ""
         license_value = (

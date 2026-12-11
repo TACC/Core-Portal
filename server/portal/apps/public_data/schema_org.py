@@ -40,6 +40,7 @@ from portal.apps.publications.utils import (
     get_publication_file_objs,
     get_published_workspace_id,
     get_publisher_name,
+    get_stored_publication_date,
 )
 
 logger = logging.getLogger(__name__)
@@ -156,14 +157,6 @@ def _get_license(base_meta, project_id):
     return resolved
 
 
-def _get_orcid_same_as(author):
-    """The author's canonical ORCID URL for `sameAs`, or None. Uses the same normalizer (orcid.py) as DataCite's
-    `nameIdentifiers` so both agree. Unlike `license`, a bad ORCID is just left out rather than failing the page.
-    """
-
-    return orcid_url(author.get("orcid_id"))
-
-
 def _get_date_published(base_meta, project_id):
     """`datePublished` as "YYYY-MM-DD" (the same date as DataCite's Issued). A non-ISO value is passed through and
     logged rather than dropped, since dropping it would also withhold `conformsTo`.
@@ -172,7 +165,7 @@ def _get_date_published(base_meta, project_id):
     date_published = get_publication_date(base_meta)
     if date_published:
         return date_published
-    stored = base_meta.get("publicationDate") or base_meta.get("publication_date")
+    stored = get_stored_publication_date(base_meta)
     if stored:
         logger.warning(f"Publication {project_id} has a publication date that isn't an ISO date: {stored!r}.")
     return stored
@@ -431,9 +424,8 @@ def _get_record_sets(file_objs, project_id, request):
                         "@type": "cr:Field",
                         "@id": f"{record_set_id}/{quote(column['name'], safe='')}",
                         "name": column["name"],
-                        "dataType": column.get("dataType", "sc:Text"),
+                        "dataType": "sc:Text",
                         "source": {
-                            # The file's `distribution` @id.
                             "fileObject": {"@id": file_url},
                             "extract": {"column": column["name"]},
                         },
@@ -485,6 +477,29 @@ def _cap_file_objects(schema_org_json, archive, max_file_objects):
     return True
 
 
+def _conforms_to_croissant(schema_org_json, project_id, lists_files):
+    """Whether every Croissant-required field made it in and every FileObject has a checksum.
+
+    Missing fields are logged for publications that list files (a fileless one was never a candidate). Unhashed
+    files aren't: pre-0.0.3 archives lack hashes until compute_publication_checksums backfills them, so it would warn
+    on every render.
+    """
+
+    missing = [field for field in REQUIRED_CROISSANT_FIELDS if field not in schema_org_json]
+    if missing:
+        if lists_files:
+            logger.warning(
+                f"Publication {project_id} has files but is missing Croissant-required field(s) "
+                f"{', '.join(missing)}, so its Dataset is emitted without conformsTo {CROISSANT_1_1}."
+            )
+        return False
+    return all(
+        any(entry.get(field) for field in CROISSANT_FILE_CHECKSUM_FIELDS)
+        for entry in schema_org_json["distribution"]
+        if _has_type(entry, "cr:FileObject")
+    )
+
+
 def get_schema_org_json(pub, project_id, request, file_objs=None, file_sets=False):
     """Build the schema.org Dataset JSON-LD for the page's <script type="application/ld+json"> tag.
 
@@ -532,7 +547,8 @@ def get_schema_org_json(pub, project_id, request, file_objs=None, file_sets=Fals
         # Authors use the publication-level `institution`, as in DataCite; an author's own is ignored.
         if institution:
             creator["affiliation"] = {"@type": "Organization", "name": institution}
-        same_as = _get_orcid_same_as(author)
+        # Normalized as for DataCite's `nameIdentifiers`; an invalid ORCID is left out.
+        same_as = orcid_url(author.get("orcid_id"))
         if same_as:
             creator["sameAs"] = same_as
         creators.append(creator)
@@ -555,10 +571,8 @@ def get_schema_org_json(pub, project_id, request, file_objs=None, file_sets=Fals
         # Every publication is served via a public, unauthenticated route; there's no embargo concept.
         "isAccessibleForFree": True,
         "url": landing_page_url,
-        # Same cover image as og:image.
         "image": get_cover_image_url(base_meta, project_id, request),
         "identifier": doi_url(doi) or landing_page_url,
-        # The DOI URL; dropped below if there's no DOI.
         "sameAs": doi_url(doi),
         "creator": creators,
         # The publisher is this portal, so its URL is the site root.
@@ -589,7 +603,6 @@ def get_schema_org_json(pub, project_id, request, file_objs=None, file_sets=Fals
         "recordSet": _get_record_sets(file_objs, project_id, request),
     }
 
-    # Drop empty/unset fields
     schema_org_json = {k: v for k, v in schema_org_json.items() if v not in (None, [], "")}
 
     missing = [field for field in REQUIRED_DATASET_FIELDS if field not in schema_org_json]
@@ -610,24 +623,7 @@ def get_schema_org_json(pub, project_id, request, file_objs=None, file_sets=Fals
             f"Search expects {min_length}-{max_length} characters, so it may flag or ignore this Dataset."
         )
 
-    # Claim Croissant conformance only if every required field made it in.
-    croissant_missing = [field for field in REQUIRED_CROISSANT_FIELDS if field not in schema_org_json]
-    if croissant_missing:
-        del schema_org_json["conformsTo"]
-        # A fileless publication was never a candidate.
-        if lists_files:
-            logger.warning(
-                f"Publication {project_id} has files but is missing Croissant-required field(s) "
-                f"{', '.join(croissant_missing)}, so its Dataset is emitted without conformsTo "
-                f"{CROISSANT_1_1}."
-            )
-    # Every FileObject needs a checksum too. Not logged: pre-0.0.3 archives lack hashes until
-    # compute_publication_checksums backfills them, so it would warn on every render.
-    elif any(
-        _has_type(file_object, "cr:FileObject")
-        and not any(file_object.get(field) for field in CROISSANT_FILE_CHECKSUM_FIELDS)
-        for file_object in schema_org_json["distribution"]
-    ):
+    if not _conforms_to_croissant(schema_org_json, project_id, lists_files):
         del schema_org_json["conformsTo"]
 
     # The static croissant.json is written only for published, indexable, conformant publications, so linked only
@@ -663,17 +659,15 @@ def get_citation_context(pub, request):
 
     base_meta = pub.value
     authors = base_meta.get("authors", [])
-    publication_date = base_meta.get("publicationDate") or base_meta.get("publication_date")
+    publication_date = get_stored_publication_date(base_meta)
 
     citation_meta = {}
-    # Stored as a string or list; normalized as for JSON-LD and DataCite.
     citation_meta["keywords"] = ", ".join(normalize_keywords(base_meta.get("keywords")))
     # Page-level og:image/twitter:image, reusing the JSON-LD `image` so they can't disagree.
     citation_meta["cover_image_url"] = schema_org_json.get("image")
     # Linked whenever croissant.json conforms (otherwise it 404s), even if the page's trimmed copy doesn't.
     if croissant_conforms:
         citation_meta["croissant_url"] = get_croissant_url(pub.project_id, request)
-    # The web mirror's static copy (see `subjectOf`).
     citation_meta["static_croissant_url"] = (schema_org_json.get("subjectOf") or {}).get("url")
     citation_meta["entities"] = [
         {
@@ -681,7 +675,6 @@ def get_citation_context(pub, request):
             "description": base_meta.get("description"),
             # Bare, as Google Scholar expects.
             "doi": normalize_doi(base_meta.get("doi")),
-            # For the visible DOI link.
             "doi_url": doi_url(base_meta.get("doi")),
             "authors": authors,
             # DC.identifier must be a URI; reuse the JSON-LD `identifier` to avoid drift.
@@ -703,12 +696,10 @@ def get_citation_context(pub, request):
                 for author, name in ((author, format_citation_author(author)) for author in authors)
                 if name
             ],
-            # The JSON-LD `datePublished`, not the stored timestamp.
             "publication_date": schema_org_json.get("datePublished"),
             "citation_date": format_citation_date(publication_date),
             "pdf_url": get_citation_pdf_url(file_objs, pub.project_id, request),
             "abstract_url": schema_org_json.get("url"),
-            # APA citation, and the same BibTeX as `citeAs`.
             "apa_citation": get_apa_citation(base_meta, base_meta.get("doi"), pub.project_id, pub.version, request),
             "bibtex_citation": schema_org_json.get("citeAs"),
         }

@@ -6,6 +6,7 @@ import networkx as nx
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
+from portal.apps.projects.management.publications import add_publication_arguments, get_publications
 from portal.apps.projects.workspace_operations.datacite_operations import (
     get_datacite_json,
     get_registered_doi_attributes,
@@ -14,7 +15,7 @@ from portal.apps.projects.workspace_operations.datacite_operations import (
     upsert_datacite_json,
 )
 from portal.apps.projects.workspace_operations.project_publish_operations import write_publication_croissant_file
-from portal.apps.publications.models import Publication
+from portal.apps.publications.utils import get_stored_publication_date
 
 
 class Command(BaseCommand):
@@ -43,21 +44,11 @@ class Command(BaseCommand):
     help = "Re-send DataCite metadata for already-minted DOIs, rebuilt from the stored publications."
 
     def add_arguments(self, parser):
-        parser.add_argument("project_ids", nargs="*", help="Publication project ids, e.g. DRP-1149.")
-        parser.add_argument("--all", action="store_true", help="Every published publication.")
+        add_publication_arguments(parser)
         parser.add_argument("--dry-run", action="store_true", help="Print each payload without sending it.")
 
     def handle(self, *args, **options):
-        project_ids = options["project_ids"]
-        if bool(project_ids) == options["all"]:
-            raise CommandError("Pass either one or more project ids, or --all.")
-
-        publications = Publication.objects.filter(is_published=True).order_by("project_id")
-        if project_ids:
-            publications = publications.filter(project_id__in=project_ids)
-            missing = sorted(set(project_ids) - set(publications.values_list("project_id", flat=True)))
-            if missing:
-                raise CommandError(f"No published publication found for: {', '.join(missing)}")
+        publications = get_publications(options)
 
         failed = []
         croissant_failed = []
@@ -95,7 +86,7 @@ class Command(BaseCommand):
                 # Older publications have no stored date in the tree, so the row's `created` stands in; it's only
                 # used if DataCite has no Issued date registered.
                 root_value = pub_graph.nodes["NODE_ROOT"]["value"]
-                if not (root_value.get("publicationDate") or root_value.get("publication_date")):
+                if not get_stored_publication_date(root_value):
                     root_value["publicationDate"] = publication.created
                 datacite_json = get_datacite_json(pub_graph, publication.project_id, publication.version)
             except Exception as e:

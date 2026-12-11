@@ -33,6 +33,7 @@ from portal.apps.publications.utils import (
     get_archive_croissant_path,
     get_archive_zip_path,
     get_publication_file_objs,
+    get_published_system_id,
     get_published_workspace_id,
 )
 from portal.apps.search.tasks import index_publication
@@ -216,19 +217,24 @@ def _parse_sha256_manifest(content, workspace_id):
     return hashes
 
 
+def _read_root_file(path, description, encoding="utf-8"):
+    """Decoded contents of `path` on the published root system, or None (logged) if it can't be read."""
+
+    system = settings.PORTAL_PROJECTS_PUBLISHED_ROOT_SYSTEM_NAME
+    try:
+        content = service_account().files.getContents(systemId=system, path=path)
+    except Exception as e:
+        logger.info(f"No {description} at {system}/{path}: {e}")
+        return None
+    return content.decode(encoding, errors="replace")
+
+
 def _read_sha256_manifest(workspace_id):
     """Fetch and parse the sha256 manifest, or None if absent (app < 0.0.3, a hash failed, or the job didn't get
     that far)."""
 
-    path = _SHA256_MANIFEST_PATH.format(workspace_id=workspace_id)
-    try:
-        content = service_account().files.getContents(
-            systemId=settings.PORTAL_PROJECTS_PUBLISHED_ROOT_SYSTEM_NAME, path=path
-        )
-    except Exception as e:
-        logger.info(f"No sha256 manifest at {settings.PORTAL_PROJECTS_PUBLISHED_ROOT_SYSTEM_NAME}/{path}: {e}")
-        return None
-    return _parse_sha256_manifest(content.decode("utf-8", errors="replace"), workspace_id)
+    content = _read_root_file(_SHA256_MANIFEST_PATH.format(workspace_id=workspace_id), "sha256 manifest")
+    return None if content is None else _parse_sha256_manifest(content, workspace_id)
 
 
 def _parse_columns_manifest(content, workspace_id):
@@ -266,14 +272,8 @@ def _read_columns_manifest(workspace_id):
     """Fetch and parse the columns manifest, or None if absent (app < 0.0.4, or the job didn't get that far)."""
 
     path = _COLUMNS_MANIFEST_PATH.format(workspace_id=workspace_id)
-    try:
-        content = service_account().files.getContents(
-            systemId=settings.PORTAL_PROJECTS_PUBLISHED_ROOT_SYSTEM_NAME, path=path
-        )
-    except Exception as e:
-        logger.info(f"No columns manifest at {settings.PORTAL_PROJECTS_PUBLISHED_ROOT_SYSTEM_NAME}/{path}: {e}")
-        return None
-    return _parse_columns_manifest(content.decode("ascii", errors="replace"), workspace_id)
+    content = _read_root_file(path, "columns manifest", encoding="ascii")
+    return None if content is None else _parse_columns_manifest(content, workspace_id)
 
 
 def _read_archive_checksum(workspace_id):
@@ -283,14 +283,15 @@ def _read_archive_checksum(workspace_id):
 
     system = settings.PORTAL_PROJECTS_PUBLISHED_ROOT_SYSTEM_NAME
     zip_path = get_archive_zip_path(workspace_id)
-    client = service_account()
-    try:
-        content = client.files.getContents(systemId=system, path=f"{zip_path}.sha256")
-        listing = client.files.listFiles(systemId=system, path=zip_path)
-    except Exception as e:
-        logger.info(f"No archive checksum for {system}/{zip_path}: {e}")
+    content = _read_root_file(f"{zip_path}.sha256", "archive checksum")
+    if content is None:
         return None
-    match = _SHA256_MANIFEST_LINE.fullmatch(content.decode("utf-8", errors="replace").rstrip("\n"))
+    try:
+        listing = service_account().files.listFiles(systemId=system, path=zip_path)
+    except Exception as e:
+        logger.info(f"No archive at {system}/{zip_path}: {e}")
+        return None
+    match = _SHA256_MANIFEST_LINE.fullmatch(content.rstrip("\n"))
     if not match or match.group(1) or match.group(3) != zip_path.rsplit("/", 1)[-1]:
         logger.warning(f"Ignoring malformed archive checksum for {system}/{zip_path}.")
         return None
@@ -640,10 +641,9 @@ def archive_publication_files(project_id: str, checksum_only: bool = False, hash
 def publish_project(self, project_id: str, version: int | None = 1):
 
     review_system_prefix = settings.PORTAL_PROJECTS_REVIEW_SYSTEM_PREFIX
-    published_system_prefix = settings.PORTAL_PROJECTS_PUBLISHED_SYSTEM_PREFIX
 
     published_workspace_id = get_published_workspace_id(project_id, version)
-    published_system_id = f"{published_system_prefix}.{published_workspace_id}"
+    published_system_id = get_published_system_id(project_id, version)
     review_system_id = f"{review_system_prefix}.{project_id}"
     source_project_id = f"{settings.PORTAL_PROJECTS_SYSTEM_PREFIX}.{project_id}"
 

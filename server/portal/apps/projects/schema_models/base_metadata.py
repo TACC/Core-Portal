@@ -34,12 +34,10 @@ class BaseFileMetadata(BaseMetadataModel):
 
 class FileColumn(BaseMetadataModel):
     """A column in a tabular file, loaded after publish from the archive job's header manifest (app 0.0.4+) so
-    `recordSet` needs no file I/O per request.
+    `recordSet` needs no file I/O per request. Only names are known, so every field is typed sc:Text.
     """
 
     name: str
-    # Croissant's atomic types, the only ones consumers are guaranteed to cast to.
-    data_type: Literal["sc:Text", "sc:Integer", "sc:Float", "sc:Boolean", "sc:Date"] = "sc:Text"
 
 
 class FileObj(BaseMetadataModel):

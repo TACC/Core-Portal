@@ -6,6 +6,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
+from portal.apps.projects.management.publications import add_publication_arguments, get_publications
 from portal.apps.projects.schema_models.license_urls import resolve_license_url
 from portal.apps.public_data.links import get_publication_origin
 from portal.apps.public_data.schema_org import (
@@ -13,7 +14,6 @@ from portal.apps.public_data.schema_org import (
     get_citation_context,
     get_unique_publication_file_objs,
 )
-from portal.apps.publications.models import Publication
 
 
 class Command(BaseCommand):
@@ -37,7 +37,7 @@ class Command(BaseCommand):
     help = "Report published datasets missing from search or Croissant conformance, and how to fix each."
 
     def add_arguments(self, parser):
-        parser.add_argument("project_ids", nargs="*", help="Publication project ids (default: every one).")
+        add_publication_arguments(parser, require_selection=False)
         parser.add_argument("--problems-only", action="store_true", help="Only list publications with a problem.")
         parser.add_argument(
             "--stuck-hours",
@@ -47,13 +47,7 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
-        publications = Publication.objects.filter(is_published=True).order_by("project_id")
-        project_ids = options["project_ids"]
-        if project_ids:
-            publications = publications.filter(project_id__in=project_ids)
-            missing = sorted(set(project_ids) - set(publications.values_list("project_id", flat=True)))
-            if missing:
-                raise CommandError(f"No published publication found for: {', '.join(missing)}")
+        publications = get_publications(options, require_selection=False)
 
         # Building URLs outside a request needs a configured origin.
         try:

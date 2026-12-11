@@ -6,7 +6,7 @@ import unicodedata
 
 from portal.apps.projects.schema_models.doi import doi_url, normalize_doi
 from portal.apps.public_data.links import get_landing_page_url, get_publication_file_url
-from portal.apps.publications.utils import get_publisher_name
+from portal.apps.publications.utils import get_publisher_name, get_stored_publication_date
 
 # TeX-special characters escaped in BibTeX values, so e.g. "&" or "%" can't break the entry.
 _BIBTEX_ESCAPES = str.maketrans(
@@ -23,6 +23,18 @@ _BIBTEX_ESCAPES = str.maketrans(
         "^": r"\textasciicircum{}",
     }
 )
+
+
+def _get_cited_authors(base_meta):
+    """The authors a citation names: those with a last name."""
+
+    return [author for author in base_meta.get("authors", []) if (author.get("last_name") or "").strip()]
+
+
+def _get_publication_year(base_meta):
+    """The stored publication date's year digits, or ""."""
+
+    return re.sub(r"[^0-9]", "", str(get_stored_publication_date(base_meta) or "")[:4])
 
 
 def _format_apa_author(author):
@@ -46,14 +58,10 @@ def get_apa_citation(base_meta, doi, project_id, version, request):
     summary, built from stored metadata so it can't go stale. Authors without a last name are left out.
     """
 
-    author_names = [
-        _format_apa_author(author) for author in base_meta.get("authors", []) if (author.get("last_name") or "").strip()
-    ]
+    author_names = [_format_apa_author(author) for author in _get_cited_authors(base_meta)]
     if len(author_names) > 1:
         author_names = [f"{', '.join(author_names[:-1])}, & {author_names[-1]}"]
-
-    publication_date = base_meta.get("publicationDate") or base_meta.get("publication_date") or ""
-    year = publication_date[:4] if publication_date else ""
+    year = _get_publication_year(base_meta)
 
     identifier = doi_url(doi) or get_landing_page_url(project_id, version, request)
 
@@ -80,15 +88,11 @@ def _get_bibtex_key(base_meta, project_id):
     """A "lastnameYEAR" citation key from the first author with a last name, ASCII alphanumerics only; falls back to
     the project id."""
 
-    last_names = [
-        (author.get("last_name") or "").strip()
-        for author in base_meta.get("authors", [])
-        if (author.get("last_name") or "").strip()
-    ]
-    publication_date = base_meta.get("publicationDate") or base_meta.get("publication_date") or ""
-    if last_names:
-        ascii_name = unicodedata.normalize("NFKD", last_names[0]).encode("ascii", "ignore").decode()
-        key = re.sub(r"[^A-Za-z0-9]", "", ascii_name).lower() + re.sub(r"[^0-9]", "", publication_date[:4])
+    authors = _get_cited_authors(base_meta)
+    if authors:
+        last_name = authors[0]["last_name"].strip()
+        ascii_name = unicodedata.normalize("NFKD", last_name).encode("ascii", "ignore").decode()
+        key = re.sub(r"[^A-Za-z0-9]", "", ascii_name).lower() + _get_publication_year(base_meta)
         if key and key[0].isalpha():
             return key
     return re.sub(r"[^A-Za-z0-9]", "", project_id)
@@ -100,17 +104,12 @@ def get_bibtex_citation(base_meta, doi, project_id, version, request):
     Missing parts are omitted.
     """
 
-    authors = [
-        _bibtex_value(format_citation_author(author))
-        for author in base_meta.get("authors", [])
-        if (author.get("last_name") or "").strip()
-    ]
-    publication_date = base_meta.get("publicationDate") or base_meta.get("publication_date") or ""
+    authors = [_bibtex_value(format_citation_author(author)) for author in _get_cited_authors(base_meta)]
     fields = [
         ("author", " and ".join(authors)),
         ("title", _bibtex_value(base_meta.get("title") or "")),
         ("publisher", _bibtex_value(get_publisher_name() or "")),
-        ("year", re.sub(r"[^0-9]", "", publication_date[:4])),
+        ("year", _get_publication_year(base_meta)),
         ("doi", _bibtex_verbatim(normalize_doi(doi) or "")),
         ("url", _bibtex_verbatim(doi_url(doi) or get_landing_page_url(project_id, version, request))),
     ]

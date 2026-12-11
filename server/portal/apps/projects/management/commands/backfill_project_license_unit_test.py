@@ -74,17 +74,6 @@ def run(*args):
     return out.getvalue(), err.getvalue()
 
 
-@pytest.mark.parametrize("args", [(), ("test.project-1", "--all")])
-def test_requires_ids_or_all(args):
-    with pytest.raises(CommandError, match="either"):
-        run(*args)
-
-
-def test_unknown_or_unpublished_id_is_an_error(publications):
-    with pytest.raises(CommandError, match="test.project-404, test.project-9"):
-        run("test.project-1", "test.project-404", "test.project-9")
-
-
 def test_unmapped_default_license_is_an_error(publications):
     with pytest.raises(CommandError, match="no license-deed URL"):
         run("--all", "--license", "Mystery")

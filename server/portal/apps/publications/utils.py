@@ -32,13 +32,19 @@ def get_publisher_name():
     return (settings.PORTAL_PUBLICATION_PUBLISHER or "").strip() or None
 
 
+def get_stored_publication_date(base_meta):
+    """The stored publication date, unparsed: `publicationDate`, or `publication_date` on older publications."""
+
+    return base_meta.get("publicationDate") or base_meta.get("publication_date")
+
+
 def get_publication_date(base_meta):
     """The "YYYY-MM-DD" publication date, or None if unusable; shared by DataCite Issued and `datePublished`.
 
     Stored as `publicationDate` (datetime in memory, ISO string once saved), or `publication_date` on older ones.
     """
 
-    stored = base_meta.get("publicationDate") or base_meta.get("publication_date")
+    stored = get_stored_publication_date(base_meta)
     if isinstance(stored, (datetime.date, datetime.datetime)):
         return stored.isoformat()[:10]
     if isinstance(stored, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", stored[:10]):
@@ -75,6 +81,12 @@ def get_published_workspace_id(project_id, version):
 
     suffix = f"v{version}" if version and version > 1 else ""
     return f"{project_id}{suffix}"
+
+
+def get_published_system_id(project_id, version):
+    """A version's published Tapis system id: `{PORTAL_PROJECTS_PUBLISHED_SYSTEM_PREFIX}.{workspace id}`."""
+
+    return f"{settings.PORTAL_PROJECTS_PUBLISHED_SYSTEM_PREFIX}.{get_published_workspace_id(project_id, version)}"
 
 
 def get_archive_zip_path(workspace_id):
