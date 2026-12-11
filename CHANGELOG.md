@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * Publication fields `is_indexable` (migration `0004`), `archive_sha256` and `archive_size` (migration `0005`); file metadata gains `sha256` and `columns`, loaded from the archive job's manifests (archive app 0.0.3+, columns 0.0.4+).
   * Management commands `compute_publication_checksums`, `update_datacite_metadata`, `withdraw_publication` (`--restore`), `report_publication_indexing` and `backfill_project_license`.
   * Settings `_PORTAL_NOINDEX_APP_SHELL`, `_PORTAL_PROJECTS_PUBLISHED_WEB_BASE_URL`, `_PORTAL_PUBLICATION_LICENSE_URLS` and `_PORTAL_PUBLICATION_LICENSE_SPDX_IDS`.
-  * Shared ORCID (with check digit), DOI and keyword normalizers. The DRP publish wizard and the server require a license where the form does; the ORCID modal checks the check digit.
+  * Shared ORCID (with check digit), DOI and keyword normalizers. The DRP publish wizard and the server require a license where the form does.
   * README section on landing pages, the sitemap and deployment; `mlcroissant` dev dependency to validate the Croissant output.
 
 ### Changed

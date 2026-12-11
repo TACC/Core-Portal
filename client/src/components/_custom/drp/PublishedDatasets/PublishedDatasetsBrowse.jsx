@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { LoadingSpinner } from '_common';
 import Searchbar from '_common/Searchbar';
 import { useSelector, useDispatch, shallowEqual } from 'react-redux';
@@ -12,6 +12,9 @@ import { useWorkbenchConfig } from '@tacc/core-hooks';
 
 const BASE_ASSET_URL = 'https://web.corral.tacc.utexas.edu/digitalporousmedia';
 
+// Hide in-progress first publishes, as the sitemap and catalog do.
+const isListed = (pub) => pub.is_indexable !== false;
+
 function PublishedDatasetsBrowse() {
   const dispatch = useDispatch();
 
@@ -21,9 +24,12 @@ function PublishedDatasetsBrowse() {
     },
   } = useWorkbenchConfig();
 
+  const [filteredPublications, setFilteredPublications] = useState([]);
+  const [filteredPublicationsLoading, setFilteredPublicationsLoading] =
+    useState(false);
   const query = queryStringParser.parse(useLocation().search);
 
-  const { loading, publications } = useSelector(
+  const { error, loading, publications } = useSelector(
     (state) => state.publications.listing
   );
 
@@ -32,80 +38,61 @@ function PublishedDatasetsBrowse() {
     shallowEqual
   );
 
-  const selectedSystemId = systems.find(
+  const selectedSystem = systems.find(
     (s) => s.scheme === 'projects' && s.publicationProject === true
-  )?.system;
+  );
 
   useEffect(() => {
     dispatch({
       type: 'PUBLICATIONS_GET_PUBLICATIONS',
       payload: {
         queryString: query.query_string,
-        system: selectedSystemId,
+        system: selectedSystem?.system,
       },
     });
-  }, [dispatch, query.query_string, selectedSystemId]);
-
-  // Hide in-progress first publishes, as the sitemap and catalog do.
-  const listedPublications = useMemo(
-    () => (publications || []).filter((pub) => pub.is_indexable !== false),
-    [publications]
-  );
+  }, [dispatch, query.query_string]);
 
   // Workaround to filter out publications that don't have a cover image
-  // Mainly done so we can test pprd properly. Keyed by source list so stale
-  // results are never shown.
-  const [validated, setValidated] = useState({ source: null, results: [] });
-
-  // Only perform image validation in pprd and dev environment
+  // Mainly done so we can test pprd properly
   useEffect(() => {
-    if (!isDebug) return;
-    let cancelled = false;
-    Promise.all(
-      listedPublications.map((pub) => {
-        return new Promise((resolve) => {
-          if (
-            !pub.cover_image ||
-            pub.cover_image.includes(
-              'media/default/cover_image/default_logo.png'
-            )
-          ) {
-            return resolve(null);
-          }
+    if (!publications) return;
+    const listedPublications = publications.filter(isListed);
 
-          const img = new Image();
-          img.onload = () => resolve(pub);
-          img.onerror = () => resolve(null);
-          img.src = `${BASE_ASSET_URL}/${pub.cover_image}`;
-        });
-      })
-    )
-      .then((results) => {
-        if (!cancelled) {
-          setValidated({
-            source: listedPublications,
-            results: results.filter(Boolean),
+    // Only perform image validation in pprd and dev environment
+    if (isDebug) {
+      setFilteredPublicationsLoading(true);
+      Promise.all(
+        listedPublications.map((pub) => {
+          return new Promise((resolve) => {
+            if (
+              !pub.cover_image ||
+              pub.cover_image.includes(
+                'media/default/cover_image/default_logo.png'
+              )
+            ) {
+              return resolve(null);
+            }
+
+            const img = new Image();
+            img.onload = () => resolve(pub);
+            img.onerror = () => resolve(null);
+            img.src = `${BASE_ASSET_URL}/${pub.cover_image}`;
           });
-        }
-      })
-      .catch((error) => {
-        console.error(error);
-        if (!cancelled) {
-          setValidated({ source: listedPublications, results: [] });
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [isDebug, listedPublications]);
-
-  const filteredPublicationsLoading =
-    isDebug && validated.source !== listedPublications;
-  // In production, use all publications without validation
-  let filteredPublications = listedPublications;
-  if (isDebug) {
-    filteredPublications = filteredPublicationsLoading ? [] : validated.results;
-  }
+        })
+      )
+        .then((results) => {
+          setFilteredPublications(results.filter(Boolean));
+          setFilteredPublicationsLoading(false);
+        })
+        .catch((error) => {
+          console.error(error);
+          setFilteredPublicationsLoading(false);
+        });
+    } else {
+      // In production, use all publications without validation
+      setFilteredPublications(listedPublications);
+    }
+  }, [publications]);
 
   return (
     <div className={'o-section'}>
