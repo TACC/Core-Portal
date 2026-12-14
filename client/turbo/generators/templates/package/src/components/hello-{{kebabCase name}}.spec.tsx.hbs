@@ -1,0 +1,9 @@
+import { render, screen } from '@testing-library/react';
+import { Hello{{pascalCase name}} } from './hello-{{kebabCase name}}';
+
+describe('Hello{{pascalCase name}}', () => {
+  it('renders the component', () => {
+    render(<Hello{{pascalCase name}} />);
+    expect(screen.getByText(/Hello/)).toBeInTheDocument();
+  });
+});

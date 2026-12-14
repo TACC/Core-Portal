@@ -1,0 +1,19 @@
+# onboarding
+
+This package is part of the client pnpm workspace.
+
+## Installation:
+Add the following to the dependencies in `package.json`:
+```
+"@tacc/{{name}}": "workspace:*"
+```
+Then run `pnpm install`
+
+Alternatively, in the client directory, run
+```
+pnpm add "workspace:@tacc/{{name}}@*"
+```
+
+## Running unit tests
+
+Run `pnpm vitest packages/{{name}}` to execute its unit tests.
