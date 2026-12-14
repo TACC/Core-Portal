@@ -29,7 +29,7 @@ class PortalDataFilesSystem(TypedDict):
     integration: NotRequired[bool]
 
 
-def notify(username, operation, status, extra):
+def notify(username, operation, status, extra, *, message=""):
     event_data = {
         Notification.EVENT_TYPE: "data_files",
         Notification.STATUS: getattr(Notification, status.upper()),
@@ -37,6 +37,7 @@ def notify(username, operation, status, extra):
         Notification.EXTRA: extra,
         Notification.OPERATION: operation,
         Notification.READ: True,
+        Notification.MESSAGE: message,
     }
     Notification.objects.create(**event_data)
 

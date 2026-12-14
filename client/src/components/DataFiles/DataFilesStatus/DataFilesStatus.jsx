@@ -9,7 +9,7 @@ const OPERATION_MAP = {
   copy: 'copied',
   trash: 'moved',
   makepublic: 'copied',
-  toastMap(operation, status, systemList, projectList, { response }) {
+  toastMap(operation, status, systemList, projectList, { response, copy_count }) {
     if (status !== 'SUCCESS') {
       switch (operation) {
         case 'mkdir':
@@ -67,7 +67,9 @@ const OPERATION_MAP = {
               : destPath;
         }
 
-        return `${type} ${op} to ${truncateMiddle(dest, 20)}`;
+        const label =
+          operation === 'copy' && copy_count > 1 ? `${copy_count} Files` : type;
+        return `${label} ${op} to ${truncateMiddle(dest, 20)}`;
       }
       case 'makepublic':
         return `${type} ${mappedOp} to Public Data`;
