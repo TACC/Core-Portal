@@ -20,6 +20,7 @@ const Searchbar = ({
   siteSearch = false,
   sectionName,
   disabled = false,
+  onSearchTipsClick = () => {},
 }) => {
   const urlQueryParam = queryString.parse(window.location.search).query_string;
   const [query, setQuery] = useState(urlQueryParam);
@@ -90,6 +91,11 @@ const Searchbar = ({
 
   const onChange = (e) => setQuery(e.target.value);
 
+  const showClear =
+    (hasQuery && !siteSearch) ||
+    (filterType && filterType !== allFilterTypesValue && filterTypes);
+  const showSearchTips = dataType === 'Jobs';
+
   return (
     <form
       aria-label={`${displayName} Search`}
@@ -150,8 +156,7 @@ const Searchbar = ({
           {resultCount} results in {displayName || dataType}
         </div>
       )}
-      {((hasQuery && !siteSearch) ||
-        (filterType && filterType !== allFilterTypesValue && filterTypes)) && (
+      {showClear && (
         <Button
           attr="reset"
           type="link"
@@ -159,6 +164,16 @@ const Searchbar = ({
           dataTestid="clear-button"
         >
           {`Back to All ${dataType ? dataType : 'Results'}`}
+        </Button>
+      )}
+      {showClear && showSearchTips && (
+        <span className={styles['separator']} aria-hidden="true">
+          {' | '}
+        </span>
+      )}
+      {showSearchTips && (
+        <Button attr="button" type="link" onClick={onSearchTipsClick}>
+          Search Tips
         </Button>
       )}
     </form>
@@ -181,6 +196,7 @@ Searchbar.propTypes = {
   className: PropTypes.string,
   siteSearch: PropTypes.bool,
   disabled: PropTypes.bool,
+  onSearchTipsClick: PropTypes.func,
 };
 
 export default Searchbar;

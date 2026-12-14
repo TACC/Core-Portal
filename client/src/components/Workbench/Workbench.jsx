@@ -56,10 +56,15 @@ function Workbench() {
         hideManageAccount,
         hideSystemStatus,
         hideOnboarding,
+        sidebarLayout,
         isTACCPortal,
       },
     },
   } = workbenchConfig;
+
+  const showGettingStarted = Boolean(
+    sidebarLayout?.some(({ id }) => id === 'gettingStarted')
+  );
 
   const isStaff = authenticatedUser.data
     ? authenticatedUser.data.isStaff
@@ -99,6 +104,9 @@ function Workbench() {
           {setupComplete ? (
             <Routes>
               <Route path={`${ROUTES.DASHBOARD}/*`} element={<Dashboard />} />
+              {showGettingStarted && (
+                <Route path={`${ROUTES.GETTING_STARTED}`} />
+              )}
               {!hideManageAccount && (
                 <Route path={`${ROUTES.ACCOUNT}`} element={<ManageAccount />} />
               )}

@@ -13,6 +13,7 @@ import {
   profileHandlerWithGoogleDrive,
   profileHandlerWithIntegration,
   profileHandlerWithLicense,
+  profileHandlerWithNoPasswordChange,
 } from '@tacc/test-fixtures/handlers/profile/profileHandlers';
 
 const mockStore = configureStore({});
@@ -56,6 +57,28 @@ describe('Change Password Component', () => {
   it('should show the user the last time they changed their password', () => {
     expect(screen.getByText(/Last Changed/)).toBeInTheDocument();
     expect(screen.getByText(/6\/21\/2026/)).toBeInTheDocument();
+  });
+
+  it('should have a button for users to go to external site for password change', async () => {
+    expect(
+      screen
+        .getByText(/Change Password/)
+        .closest('a')
+        .getAttribute('href')
+    ).toBe('https://accounts.tacc.utexas.edu/change_password');
+  });
+});
+
+describe('Change Password Component (no change history)', () => {
+  const testStore = mockStore({});
+  beforeEach(async () => {
+    server.use(profileHandlerWithNoPasswordChange);
+    renderComponent(<PasswordInformation />, testStore);
+    await screen.findByText(/Password Information/);
+  });
+
+  it('should not show the password change date', () => {
+    expect(screen.queryByText(/Last Changed/)).not.toBeInTheDocument();
   });
 
   it('should have a button for users to go to external site for password change', async () => {
