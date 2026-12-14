@@ -194,7 +194,7 @@ def archive_publication_files(project_id: str):
 
 
 @shared_task(bind=True, max_retries=3, queue="default")
-def publish_project(self, project_id: str, version: int | None = 1):
+def publish_project(self, project_id: str, version: int | None = 1, reviewer: str | None = None):
 
     review_system_prefix = settings.PORTAL_PROJECTS_REVIEW_SYSTEM_PREFIX
     published_system_prefix = settings.PORTAL_PROJECTS_PUBLISHED_SYSTEM_PREFIX
@@ -284,7 +284,7 @@ def publish_project(self, project_id: str, version: int | None = 1):
 
         if not settings.DEBUG:
             send_publication_accepted_email_to_authors.apply_async(args=[project_id])
-            send_publication_reviewed_email_to_reviewers.apply_async(args=[project_id, "APPROVED", None])
+            send_publication_reviewed_email_to_reviewers.apply_async(args=[project_id, "APPROVED", reviewer])
 
 
 @shared_task(bind=True, max_retries=3, queue="default")
@@ -534,7 +534,7 @@ def send_publication_reviewed_email_to_reviewers(self, project_id, status, revie
         email_body = f"""
             <p>Hello,</p>
             <p>
-                The dataset {project_id} has received a review from {reviewer}:
+                The dataset {project_id} has received a review{f" from {reviewer}" if reviewer else ""}:
                 <br/>
                 <b>Feedback: {status}</b>
                 <br/>
