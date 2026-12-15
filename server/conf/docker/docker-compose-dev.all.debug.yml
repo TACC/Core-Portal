@@ -48,7 +48,7 @@ services:
       - 127.0.0.1:9200:9200
 
   postgres:
-    image: postgres:14.9
+    image: postgres:16
     volumes:
       - core_portal_postgres_data:/var/lib/postgresql/data/portal
     container_name: core_portal_postgres
@@ -58,8 +58,29 @@ services:
       - POSTGRES_DB=dev
       - PGDATA=/var/lib/postgresql/data/portal
 
+  # Optional connection pooler, not started by default. Enable with
+  # `docker compose --profile pooling ...` and point Django at it in
+  # server/portal/settings/settings_custom.py (see README).
+  pgbouncer:
+    image: edoburu/pgbouncer:latest
+    profiles: ["pooling"]
+    container_name: core_portal_pgbouncer
+    environment:
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=dev
+      - DB_PASSWORD=dev
+      - DB_NAME=dev
+      - LISTEN_PORT=6432
+      - POOL_MODE=transaction
+      - AUTH_TYPE=scram-sha-256
+      - DEFAULT_POOL_SIZE=20
+      - MAX_CLIENT_CONN=200
+    depends_on:
+      - postgres
+
   postgrescms:
-    image: postgres:14.9
+    image: postgres:16
     volumes:
       - core_cms_postgres_data:/var/lib/postgresql/data/portal
     container_name: core_cms_postgres

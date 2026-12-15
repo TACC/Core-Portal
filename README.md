@@ -103,13 +103,23 @@ After you clone the repository locally, there are several configuration steps re
 #### Create settings and secrets
 
 ##### Portal
-- Install the [1Password CLI](https://1password.com/downloads/command-line). If you have access to the WMA_Developers vault, then `make start` should automatically inject the secrets into your local containers. If you need to use custom secrets, you can duplicate the "Core Portal Development Secrets" secret and copy the vault/secret names into the 
+- Install the [1Password CLI](https://1password.com/downloads/command-line). If you have access to the WMA_Developers vault, then `make start` should automatically inject the secrets into your local containers. If you need to use custom secrets, you can duplicate the "Core Portal Development Secrets" secret and copy the vault/secret names into the
 `OP_SECRET_PATH` setting in the Makefile.
 
 - If you CANNOT use the 1Password CLI on your machine, create `server/portal/settings/settings_secret.py` containing what is in `secret` field in the `Core Portal Settings Secrets` entry in 1Password.
 
 - Copy `server/conf/env_files/ngrok.sample.env` to `server/conf/env_files/ngrok.env`
   - _Note: [Setup ngrok](#setting-up-notifications-locally) and update `NGROK_AUTHTOKEN` and `NGROK_DOMAIN` in `ngrok.env` to enable webhook notifications locally_
+- (Optional) To test Django through PgBouncer locally (not started by default):
+  - Add to your untracked `server/portal/settings/settings_custom.py` (these override the DB host/port in `settings_secret.py`):
+    ```python
+    _DJANGO_DB_HOST = "pgbouncer"
+    _DJANGO_DB_PORT = "6432"
+    _DJANGO_DB_POOLED = True  # disables server-side cursors for transaction pooling
+    ```
+  - Start the stack with the `pooling` profile, e.g. `COMPOSE_PROFILES=pooling make start`
+  - _Note: When running migrations with PgBouncer enabled, be sure to run migrations against Postgres directly (temporarily comment out the keys above, then run `python manage.py migrate` inside the django container)_
+  - To go back to direct Postgres connections, remove those keys
 
 ##### CMS
 
