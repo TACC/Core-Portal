@@ -638,7 +638,7 @@ def archive_publication_files(project_id: str, checksum_only: bool = False, hash
 
 
 @shared_task(bind=True, max_retries=3, queue="default")
-def publish_project(self, project_id: str, version: int | None = 1):
+def publish_project(self, project_id: str, version: int | None = 1, reviewer: str | None = None):
 
     review_system_prefix = settings.PORTAL_PROJECTS_REVIEW_SYSTEM_PREFIX
 
@@ -753,7 +753,7 @@ def publish_project(self, project_id: str, version: int | None = 1):
                 transaction.on_commit(
                     partial(
                         send_publication_reviewed_email_to_reviewers.apply_async,
-                        args=[project_id, "APPROVED", None],
+                        args=[project_id, "APPROVED", reviewer],
                     )
                 )
     except Exception:
@@ -861,6 +861,13 @@ def _record_minted_doi(source_project_id: str, doi: str):
         logger.info(f"Saved DOI {doi} on {source_project_id} after a failed publish, for reuse on retry.")
     except Exception:
         logger.exception(f"Could not save DOI {doi} on {source_project_id}; a retry will mint a new one.")
+
+
+# =======
+#         if not settings.DEBUG:
+#             send_publication_accepted_email_to_authors.apply_async(args=[project_id])
+#             send_publication_reviewed_email_to_reviewers.apply_async(args=[project_id, "APPROVED", reviewer])
+# >>>>>>> main
 
 
 @shared_task(bind=True, max_retries=3, queue="default")
@@ -1110,7 +1117,7 @@ def send_publication_reviewed_email_to_reviewers(self, project_id, status, revie
         email_body = f"""
             <p>Hello,</p>
             <p>
-                The dataset {project_id} has received a review from {reviewer}:
+                The dataset {project_id} has received a review{f" from {reviewer}" if reviewer else ""}:
                 <br/>
                 <b>Feedback: {status}</b>
                 <br/>

@@ -79,7 +79,9 @@ def test_publication_version_view_publishes_next_version_to_its_own_workspace(
         "New description",
         False,
     )
-    mock_publish.assert_called_once_with(kwargs={"project_id": "test.project-1", "version": current_version + 1})
+    mock_publish.assert_called_once_with(
+        kwargs={"project_id": "test.project-1", "version": current_version + 1, "reviewer": "username"}
+    )
 
 
 def test_publication_version_view_requires_project_id(client, authenticated_user, mock_version_steps):
