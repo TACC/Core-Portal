@@ -47,3 +47,15 @@ stop:
 .PHONY: stop-full
 stop-v:
 	docker compose --env-file $(NGROK_ENV_FILE) -f server/conf/docker/docker-compose-dev.all.debug.yml down -v
+
+.PHONY: sync-portal-db
+sync-portal-db:
+	chmod +x ./bin/sync-portal-db.sh && ./bin/sync-portal-db.sh
+
+.PHONY: sync-cms-db
+sync-cms-db:
+	chmod +x ./bin/sync-cms-db.sh && ./bin/sync-cms-db.sh
+
+.PHONY: sync-cms-media
+sync-cms-media:
+	chmod +x ./bin/sync-cms-media.sh && ./bin/sync-cms-media.sh

@@ -52,6 +52,8 @@ services:
     volumes:
       - core_portal_postgres_data:/var/lib/postgresql/data/portal
     container_name: core_portal_postgres
+    ports:
+      - 127.0.0.1:5432:5432
     environment:
       - POSTGRES_PASSWORD=dev
       - POSTGRES_USER=dev
@@ -83,6 +85,8 @@ services:
     image: postgres:16
     volumes:
       - core_cms_postgres_data:/var/lib/postgresql/data/portal
+    ports:
+      - 127.0.0.1:5433:5432
     container_name: core_cms_postgres
     environment:
       - POSTGRES_PASSWORD=taccforever
