@@ -19,4 +19,4 @@ catalog:
   '@tailwindcss/vite': ^4.3.3
   tailwindcss: ^4.3.3
   vitest: ^5.0.5
-  vite: ^8.3.5
+  vite: ^8.3.7
