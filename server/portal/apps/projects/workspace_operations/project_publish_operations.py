@@ -863,13 +863,6 @@ def _record_minted_doi(source_project_id: str, doi: str):
         logger.exception(f"Could not save DOI {doi} on {source_project_id}; a retry will mint a new one.")
 
 
-# =======
-#         if not settings.DEBUG:
-#             send_publication_accepted_email_to_authors.apply_async(args=[project_id])
-#             send_publication_reviewed_email_to_reviewers.apply_async(args=[project_id, "APPROVED", reviewer])
-# >>>>>>> main
-
-
 @shared_task(bind=True, max_retries=3, queue="default")
 def copy_graph_and_files_for_review_system(
     self, user_access_token, source_workspace_id, review_workspace_id, source_system_id, review_system_id
