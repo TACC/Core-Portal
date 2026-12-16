@@ -245,14 +245,19 @@ SETTINGS: LOCAL
 # Database
 # https://docs.djangoproject.com/en/2.2/ref/settings/#databases
 
+# NOTE: The settings _DJANGO_DB_HOST and _DJANGO_DB_PORT in settings_custom.py
+# will override those from settings_secret.py
 DATABASES = {
     "default": {
         "ENGINE": settings_secret._DJANGO_DB_ENGINE,
         "NAME": settings_secret._DJANGO_DB_NAME,
         "USER": settings_secret._DJANGO_DB_USER,
         "PASSWORD": settings_secret._DJANGO_DB_PASSWORD,
-        "HOST": settings_secret._DJANGO_DB_HOST,
-        "PORT": settings_secret._DJANGO_DB_PORT,
+        "HOST": getattr(settings_custom, "_DJANGO_DB_HOST", settings_secret._DJANGO_DB_HOST),
+        "PORT": getattr(settings_custom, "_DJANGO_DB_PORT", settings_secret._DJANGO_DB_PORT),
+        "CONN_MAX_AGE": getattr(settings_custom, "_DJANGO_CONN_MAX_AGE", 0),
+        # Server-side cursors are incompatible with PgBouncer transaction pooling.
+        "DISABLE_SERVER_SIDE_CURSORS": getattr(settings_custom, "_DJANGO_DB_POOLED", False),
     }
 }
 

@@ -346,3 +346,13 @@ _INTERNAL_DOCS_URL = "core/internal-docs/"
 
 _SMTP_HOST = "relay.tacc.utexas.edu"
 _DEFAULT_FROM_EMAIL = "no-reply@cep.tacc.utexas.edu"
+
+########################
+# DATABASE: PGBOUNCER (OPTIONAL)
+########################
+# NOTE: The settings _DJANGO_DB_HOST and _DJANGO_DB_PORT in settings_custom.py
+# will override those from settings_secret.py.
+# _DJANGO_DB_HOST = "pgbouncer.example.tacc.utexas.edu"
+# _DJANGO_DB_PORT = "6432"
+# _DJANGO_DB_POOLED = True   # transaction pooling: disables server-side cursors
+# _DJANGO_CONN_MAX_AGE = 0   # keep 0 when PgBouncer does the pooling
