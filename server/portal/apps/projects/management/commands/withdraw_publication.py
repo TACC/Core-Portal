@@ -3,6 +3,7 @@
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
+from portal.apps.projects.management.publications import get_publications
 from portal.apps.projects.workspace_operations.datacite_operations import (
     hide_datacite_doi,
     is_doi_under_shoulder,
@@ -13,38 +14,24 @@ from portal.apps.projects.workspace_operations.project_publish_operations import
     get_publish_doi_update,
     write_publication_croissant_file,
 )
-from portal.apps.publications.models import Publication
 
 
 class Command(BaseCommand):
     """Withdraw publications and hide their DataCite DOIs, or reverse that with --restore
 
-    Withdrawing sets Publication.is_published to False, which drops the publication from the
-    publications listing, search and the published-datasets sitemap, makes its files and cover image
-    404, and leaves its landing page as a noindex tombstone (public_data/views.py). Then it sends
-    DataCite the `hide` event, which moves the DOI from findable to registered: it still resolves to
-    the tombstone page, but is no longer listed in DataCite's search or metadata feeds.
+    Withdrawing sets is_published False: the publication leaves listings, search and the sitemap, its files and
+    cover image 404, and its landing page becomes a noindex tombstone. DataCite's `hide` event makes the DOI
+    registered: it still resolves to the tombstone but isn't listed in DataCite search or feeds.
 
-    Withdrawing only changes what the portal and DataCite serve; it doesn't touch the files. Every
-    version's published Tapis system stays publicly shared (publish_project_callback's
-    shareSystemPublic), and any copy on the PORTAL_PROJECTS_PUBLISHED_WEB_BASE_URL web mirror stays
-    in place, so Tapis users can still list and download them, and so can anyone with a mirror URL.
-    The exception is the static croissant.json beside the ZIP, which is removed: it advertises the
-    dataset to Croissant loaders and lists file URLs that now 404. --restore writes it again.
-    To take the files down too, unshare those systems and remove the mirrored directories by hand.
+    Files aren't touched: published Tapis systems stay public and web-mirror copies remain. Only the static
+    croissant.json is removed, since it advertises URLs that now 404 (--restore rewrites it). To take files down,
+    unshare the systems and remove mirrored directories by hand.
 
-    --restore sets is_published back to True and sends the `publish` event, which makes the DOI
-    findable again, with the live version's URL and metadata (as publish_publication_doi sends them),
-    so a republish's DOI doesn't keep pointing at the previous version. Once the DOI is findable (or
-    there's no DataCite call to make), it also marks the landing page indexable -- which also recovers
-    a publish whose publish_publication_doi task ran out of retries, leaving the page noindex and out
-    of the sitemap.
+    --restore sets is_published True and sends `publish` with the live version's URL and metadata, then marks the
+    page indexable. This also recovers a publish whose publish_publication_doi task exhausted its retries.
 
-    The publication is withdrawn (or restored) even if DataCite rejects the request, so a failed
-    DataCite call can be retried by running the same command again for the same project id. When
-    DEBUG is set, publish_project never makes DOIs findable, so the DataCite call is skipped. It's
-    also skipped for a DOI that isn't under this portal's DataCite prefix (e.g. a prod DOI in pprd's
-    copied data), which this portal's DataCite account can't update.
+    The portal change happens even if DataCite rejects the request, so rerun the command to retry. DataCite is
+    skipped under DEBUG (DOIs are never findable) and for DOIs outside this portal's prefix (e.g. prod's in pprd).
 
     Examples:
 
@@ -66,82 +53,37 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
-        project_ids = options["project_ids"]
         restore = options["restore"]
-        if restore:
-            published, done, doi_action, doi_done, datacite_event = True, "Restored", "make findable", "Made", "publish"
-        else:
-            published, done, doi_action, doi_done, datacite_event = False, "Withdrew", "hide", "Hid", "hide"
-
-        # Publications already in the target state are included, so a failed DataCite call can be
-        # retried.
-        publications = Publication.objects.filter(project_id__in=project_ids).order_by("project_id")
-        missing = sorted(set(project_ids) - set(publications.values_list("project_id", flat=True)))
-        if missing:
-            raise CommandError(f"No publication found for: {', '.join(missing)}")
+        # Includes those already in the target state, so failed DataCite calls can be retried.
+        publications = get_publications(options, require_selection=False, published_only=False)
 
         failed = []
         croissant_failed = []
         for publication in publications:
             label = f"{publication.project_id} v{publication.version}"
-            if publication.is_published != published:
-                publication.is_published = published
+            if publication.is_published == restore:
+                self.stdout.write(f"{label} was already {'published' if restore else 'withdrawn'}")
+            else:
+                publication.is_published = restore
                 publication.save(update_fields=["is_published", "last_updated"])
-                self.stdout.write(f"{done} {label}")
-            else:
-                self.stdout.write(f"{label} was already {'published' if published else 'withdrawn'}")
-
-            # Before the DataCite call, so a rejected `hide` still takes the static copy down.
-            if not restore:
-                try:
-                    if delete_publication_croissant_file(publication.project_id, publication.version):
-                        self.stdout.write(f"Removed croissant.json for {label}")
-                except Exception as e:
-                    croissant_failed.append(publication.project_id)
-                    self.stderr.write(f"Failed to remove croissant.json for {label}: {e}")
-
-            doi = publication.value.get("doi")
-            if not doi:
-                self.stdout.write(f"Skipped DataCite {datacite_event} for {label}: no DOI")
-            elif settings.DEBUG:
-                self.stdout.write(
-                    f"Skipped DataCite {datacite_event} for {doi} ({label}): DEBUG is set, so DOIs aren't made findable"
-                )
-            elif not is_doi_under_shoulder(doi):
-                self.stdout.write(
-                    f"Skipped DataCite {datacite_event} for {doi} ({label}): it isn't under this portal's DataCite "
-                    f"prefix {settings.PORTAL_PUBLICATION_DATACITE_SHOULDER}"
-                )
-            else:
-                # A rejected event (e.g. a DOI that's still a draft) raises DataCiteError, with
-                # DataCite's own error details in its message; a network failure raises a requests
-                # exception.
-                try:
-                    if restore:
-                        url, metadata = get_publish_doi_update(publication)
-                        publish_datacite_doi(doi, url=url, metadata=metadata)
-                    else:
-                        hide_datacite_doi(doi)
-                except Exception as e:
-                    failed.append(publication.project_id)
-                    self.stderr.write(f"Failed to {doi_action} {doi} ({label}): {e}")
-                    continue
-                self.stdout.write(f"{doi_done} {doi} {'findable ' if restore else ''}({label})")
-
-            if restore and not publication.is_indexable:
-                publication.is_indexable = True
-                publication.save(update_fields=["is_indexable"])
-                self.stdout.write(f"Marked {label} indexable")
+                self.stdout.write(f"{'Restored' if restore else 'Withdrew'} {label}")
 
             if restore:
-                try:
-                    path = write_publication_croissant_file(publication)
-                except Exception as e:
+                if not self._update_doi(publication, label, restore):
+                    failed.append(publication.project_id)
+                    continue
+                if not publication.is_indexable:
+                    publication.is_indexable = True
+                    publication.save(update_fields=["is_indexable"])
+                    self.stdout.write(f"Marked {label} indexable")
+                if not self._update_croissant(publication, label, restore):
                     croissant_failed.append(publication.project_id)
-                    self.stderr.write(f"Failed to write croissant.json for {label}: {e}")
-                else:
-                    if path:
-                        self.stdout.write(f"Wrote {path} ({label})")
+            else:
+                # Before DataCite, so a rejected `hide` still removes the static copy.
+                if not self._update_croissant(publication, label, restore):
+                    croissant_failed.append(publication.project_id)
+                if not self._update_doi(publication, label, restore):
+                    failed.append(publication.project_id)
 
         errors = []
         if failed:
@@ -155,3 +97,51 @@ class Command(BaseCommand):
             )
         if errors:
             raise CommandError("; ".join(errors) + "; rerun this command for them to retry.")
+
+    def _update_doi(self, publication, label, restore):
+        """Send DataCite `publish` (restore, with the live version's URL and metadata) or `hide`, unless skipped.
+        Returns False if DataCite rejected it.
+        """
+
+        event = "publish" if restore else "hide"
+        doi = publication.value.get("doi")
+        if not doi:
+            self.stdout.write(f"Skipped DataCite {event} for {label}: no DOI")
+            return True
+        skip_reason = None
+        if settings.DEBUG:
+            skip_reason = "DEBUG is set, so DOIs aren't made findable"
+        elif not is_doi_under_shoulder(doi):
+            skip_reason = (
+                f"it isn't under this portal's DataCite prefix {settings.PORTAL_PUBLICATION_DATACITE_SHOULDER}"
+            )
+        if skip_reason:
+            self.stdout.write(f"Skipped DataCite {event} for {doi} ({label}): {skip_reason}")
+            return True
+
+        try:
+            if restore:
+                url, metadata = get_publish_doi_update(publication)
+                publish_datacite_doi(doi, url=url, metadata=metadata)
+            else:
+                hide_datacite_doi(doi)
+        except Exception as e:
+            self.stderr.write(f"Failed to {'make findable' if restore else 'hide'} {doi} ({label}): {e}")
+            return False
+        self.stdout.write(f"Made {doi} findable ({label})" if restore else f"Hid {doi} ({label})")
+        return True
+
+    def _update_croissant(self, publication, label, restore):
+        """Rewrite (restore) or remove the static croissant.json. Returns False on a Tapis error."""
+
+        try:
+            if restore:
+                path = write_publication_croissant_file(publication)
+                if path:
+                    self.stdout.write(f"Wrote {path} ({label})")
+            elif delete_publication_croissant_file(publication.project_id, publication.version):
+                self.stdout.write(f"Removed croissant.json for {label}")
+        except Exception as e:
+            self.stderr.write(f"Failed to {'write' if restore else 'remove'} croissant.json for {label}: {e}")
+            return False
+        return True

@@ -1,6 +1,6 @@
 """
-.. module:: portal.apps.site_search.urls
-    :synopsis: Site Search URLs
+.. module:: portal.apps.public_data.urls
+   :synopsis: Public Data URLs
 """
 
 import re
@@ -21,60 +21,55 @@ app_name = "public_data"
 
 published_prefix = re.escape(settings.PORTAL_PROJECTS_PUBLISHED_SYSTEM_PREFIX or "")
 id_prefix = re.escape(settings.PORTAL_PROJECTS_ID_PREFIX or "")
+# A published system id with its bare project id captured; `any_version_route` matches any version, uncaptured.
+project_route = rf"^{published_prefix}\.(?P<project_id>{id_prefix}-[0-9]+)"
+any_version_route = rf"^{published_prefix}\.{id_prefix}-[0-9]+(?:v[0-9]+)?"
 
 urlpatterns = [
-    # The `vN` group is non-capturing so reverse() can build the versioned form
-    # (publications/utils.py's get_landing_page_path); Django can't reverse a
-    # capturing group that wraps a named one.
+    # Non-capturing `vN` so reverse() can build the versioned form; Django can't reverse a capturing group wrapping
+    # a named one.
     re_path(
-        rf"^{published_prefix}\.(?P<project_id>{id_prefix}-[0-9]+)(?:v(?P<revision>[0-9]+))?/?$",
+        rf"{project_route}(?:v(?P<revision>[0-9]+))?/?$",
         IndexView.as_view(),
         name="index",
     ),
-    # Always under the bare project id, so a file is in the same directory as every version's
-    # landing page, as Google Scholar requires of citation_pdf_url. Before `index_fallback`, which
-    # would otherwise swallow it. `path` is [\s\S]+, not .+, since a filename may contain a newline.
+    # Under the bare project id, so files share every version's landing-page directory (Scholar requires this of
+    # citation_pdf_url). `path` is [\s\S]+ since filenames may contain newlines. This and the routes below must
+    # precede `index_fallback`, which would swallow them.
     re_path(
-        rf"^{published_prefix}\.(?P<project_id>{id_prefix}-[0-9]+)/files/(?P<path>[\s\S]+)$",
+        rf"{project_route}/files/(?P<path>[\s\S]+)$",
         PublicationFileDownloadView.as_view(),
         name="file_download",
     ),
-    # og:image/twitter:image for the landing page above. Also before `index_fallback`.
+    # og:image/twitter:image.
     re_path(
-        rf"^{published_prefix}\.(?P<project_id>{id_prefix}-[0-9]+)/cover-image$",
+        rf"{project_route}/cover-image$",
         PublicationCoverImageView.as_view(),
         name="cover_image",
     ),
-    # The whole-publication ZIP, for the landing page's `distribution` entry for it. Also before
-    # `index_fallback`.
+    # The whole-publication ZIP `distribution` entry.
     re_path(
-        rf"^{published_prefix}\.(?P<project_id>{id_prefix}-[0-9]+)/archive\.zip$",
+        rf"{project_route}/archive\.zip$",
         PublicationArchiveView.as_view(),
         name="archive",
     ),
-    # The landing page's JSON-LD as a standalone document, for Croissant loaders that fetch a
-    # dataset by URL rather than scraping it out of HTML. Also before `index_fallback`.
+    # Standalone JSON-LD for Croissant loaders that fetch by URL.
     re_path(
-        rf"^{published_prefix}\.(?P<project_id>{id_prefix}-[0-9]+)/croissant\.json$",
+        rf"{project_route}/croissant\.json$",
         PublicationCroissantView.as_view(),
         name="croissant",
     ),
-    # The DPMP client's entity pages (PublishedDatasetsRoutes.jsx's
-    # `:system/:entity_type/:entity_id`): `entity_type` is the last part of the entity's schema
-    # name ("sample") and `entity_id` the UUID ending its graph node id (NODE_<name>_<uuid>).
-    # Served the client app like `index_fallback`, so with no named groups: a `project_id` kwarg
-    # would make IndexView treat it as the landing page and redirect it there.
+    # DPMP client entity pages (`:system/:entity_type/:entity_id`; entity_id is the node id's UUID). Served the app
+    # like `index_fallback`, without named groups, since a `project_id` kwarg would redirect to the landing page.
     re_path(
-        rf"^{published_prefix}\.{id_prefix}-[0-9]+(?:v[0-9]+)?/[A-Za-z0-9_]+/[0-9A-Fa-f-]{{36}}/?$",
+        rf"{any_version_route}/[A-Za-z0-9_]+/[0-9A-Fa-f-]{{36}}/?$",
         IndexView.as_view(),
         name="entity_fallback",
     ),
-    # Any other path under a project id (for example `...vN/croissant.json`, or `...vN/files/...`,
-    # which only exist under the bare id) is a real 404, not the client app at 200 -- a soft 404
-    # that crawlers would otherwise treat as a duplicate page. Must come after every route above
-    # and before `index_fallback`.
+    # Any other path under a project id (e.g. `...vN/files/...`) is a real 404, not a soft-404 app shell. Must follow
+    # every route above and precede `index_fallback`.
     re_path(
-        rf"^{published_prefix}\.{id_prefix}-[0-9]+(?:v[0-9]+)?/",
+        rf"{any_version_route}/",
         PublicationSubpathNotFoundView.as_view(),
         name="subpath_not_found",
     ),

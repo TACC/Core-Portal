@@ -51,6 +51,7 @@ export type TWorkbenchConfig = {
   uploadModalMaxSizeLabel?: string;
   uploadModalMaxSizeValue?: number;
   sidebarLayout?: null | TSidebarLayoutItem[];
+  defaultSystem?: null | string;
 };
 
 export type TWorkbenchResponse = {
@@ -89,6 +90,14 @@ function sanitizeSidebarLayout(raw: unknown): TSidebarLayoutItem[] | undefined {
   return valid.length > 0 ? valid : undefined;
 }
 
+function sanitizeDefaultSystem(raw: unknown): string | undefined {
+  if (raw == null || raw === '') return undefined;
+  if (isText(raw)) return raw.trim();
+
+  console.warn('defaultSystem must be a non-empty string, ignoring it', raw);
+  return undefined;
+}
+
 async function getWorkbenchConfig({ signal }: { signal: AbortSignal }) {
   const { data } = await apiClient.get<TWorkbenchResponse>('/api/workbench/', {
     signal,
@@ -100,6 +109,7 @@ async function getWorkbenchConfig({ signal }: { signal: AbortSignal }) {
     config: {
       ...config,
       sidebarLayout: sanitizeSidebarLayout(config.sidebarLayout),
+      defaultSystem: sanitizeDefaultSystem(config.defaultSystem),
     },
   };
 }

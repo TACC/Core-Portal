@@ -28,7 +28,11 @@ from portal.apps.projects.workspace_operations.project_publish_operations import
 )
 from portal.apps.projects.workspace_operations.shared_workspace_operations import create_publication_workspace
 from portal.apps.publications.models import Publication, PublicationRequest
-from portal.apps.publications.utils import get_published_workspace_id, is_publication_license_required
+from portal.apps.publications.utils import (
+    get_published_system_id,
+    get_published_workspace_id,
+    is_publication_license_required,
+)
 from portal.exceptions.api import ApiException
 from portal.libs.elasticsearch.docs.base import IndexedPublication
 from portal.views.base import BaseApiView
@@ -37,9 +41,8 @@ logger = logging.getLogger(__name__)
 
 
 def _require_license(system_id):
-    """Refuse (400) to submit or publish the project on `system_id` without a license, when the
-    portal's form requires one (is_publication_license_required). A missing project is left to the
-    view's own handling.
+    """400 if the portal's form requires a license and the project on `system_id` has none. A missing project is
+    left to the view.
     """
 
     if not is_publication_license_required():
@@ -248,9 +251,8 @@ class PublicationListingView(BaseApiView):
                 "keywords": publication.value.get("keywords"),
                 "authors": publication.value.get("authors"),
                 "publication_date": publication.created,
-                # False while a first publish is still in progress (files transferring, DOI not
-                # findable): DPMP's public Browse page leaves it out, as the sitemap and the
-                # server-rendered catalog do. The workbench listing still shows it.
+                # False during a first publish: hidden from DPMP's Browse page (as from the sitemap and catalog) but
+                # shown in the workbench.
                 "is_indexable": publication.is_indexable,
             }
 
@@ -295,10 +297,10 @@ class PublicationPublishView(BaseApiView):
             raise ApiException("User does not have access to the requested project", status=403) from exc
 
         source_system_id = f"{settings.PORTAL_PROJECTS_REVIEW_SYSTEM_PREFIX}.{project_id}"
-        # What gets published is the review project's metadata, so that's the license checked.
+        # The review project's metadata is what gets published, so check its license.
         _require_license(source_system_id)
         published_workspace_id = f"{project_id}"
-        published_system_id = f"{settings.PORTAL_PROJECTS_PUBLISHED_SYSTEM_PREFIX}.{published_workspace_id}"
+        published_system_id = get_published_system_id(project_id, 1)
 
         try:
             create_publication_workspace(
@@ -312,7 +314,9 @@ class PublicationPublishView(BaseApiView):
                 False,
             )
 
-            publish_project.apply_async(kwargs={"project_id": project_id, "version": 1})
+            publish_project.apply_async(
+                kwargs={"project_id": project_id, "version": 1, "reviewer": request.user.username}
+            )
 
             # Create notification
             event_data = {
@@ -370,7 +374,7 @@ class PublicationVersionView(BaseApiView):
         source_system_id = f"{settings.PORTAL_PROJECTS_REVIEW_SYSTEM_PREFIX}.{project_id}"
         _require_license(source_system_id)
         published_workspace_id = get_published_workspace_id(project_id, version)
-        published_system_id = f"{settings.PORTAL_PROJECTS_PUBLISHED_SYSTEM_PREFIX}.{published_workspace_id}"
+        published_system_id = get_published_system_id(project_id, version)
 
         logger.debug(f"Publishing {project_id} v{version} to workspace {published_workspace_id}.")
 
@@ -386,7 +390,9 @@ class PublicationVersionView(BaseApiView):
                 False,
             )
 
-            publish_project.apply_async(kwargs={"project_id": project_id, "version": version})
+            publish_project.apply_async(
+                kwargs={"project_id": project_id, "version": version, "reviewer": request.user.username}
+            )
 
             # Create notification
             event_data = {

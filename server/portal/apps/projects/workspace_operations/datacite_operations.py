@@ -17,24 +17,20 @@ from portal.apps.public_data.origin import get_configured_origin
 from portal.apps.publications.utils import (
     get_landing_page_path,
     get_publication_date,
-    get_published_workspace_id,
+    get_published_system_id,
     get_publisher_name,
 )
 
 logger = logging.getLogger(__name__)
 
-# The DataCite metadata schema every DOI's metadata is sent against: the kernel-4 family, whose
-# current 4.x release DataCite applies. Stated rather than left to DataCite's default, since the
-# payload uses 4.x-only fields (e.g. rightsIdentifier/rightsIdentifierScheme in `rightsList`).
+# Stated explicitly (rather than DataCite's default) because the payload uses 4.x-only fields, e.g. rightsIdentifier.
 DATACITE_SCHEMA_VERSION = "http://datacite.org/schema/kernel-4"
 
 
 class DataCiteError(Exception):
-    """DataCite rejected a request, or answered with something other than a JSON success body.
+    """DataCite rejected a request or returned a non-JSON/non-success body.
 
-    `status_code` is the HTTP status; `errors` is DataCite's JSON:API `errors` array (each item
-    typically has `status`, `title` and, for validation failures, `source`), or [] when the body
-    had none.
+    `status_code` is the HTTP status; `errors` is DataCite's JSON:API `errors` array, or [] if none.
     """
 
     def __init__(self, message, status_code=None, errors=None):
@@ -44,12 +40,11 @@ class DataCiteError(Exception):
 
 
 def is_doi_under_shoulder(doi: str) -> bool:
-    """Whether `doi`'s prefix is this portal's PORTAL_PUBLICATION_DATACITE_SHOULDER, so its DataCite
-    account can update it. DOI prefixes are case-insensitive. Always True when no shoulder is set.
+    """Whether `doi` is under this portal's PORTAL_PUBLICATION_DATACITE_SHOULDER (case-insensitive), so its account
+    can update it. True when no shoulder is set.
 
-    pprd's database is a copy of prod's, so its publications carry prod DOIs, but pprd talks to
-    DataCite's test API with the test prefix. Sending a prod DOI there fails, and the publish and
-    withdraw paths would retry it. Callers skip the DataCite call for a DOI this returns False for.
+    pprd copies prod's database (prod DOIs) but uses DataCite's test prefix, so sending them fails and would be
+    retried. Callers skip DataCite for DOIs this rejects.
     """
 
     shoulder = (settings.PORTAL_PUBLICATION_DATACITE_SHOULDER or "").strip().lower()
@@ -62,11 +57,9 @@ def is_doi_under_shoulder(doi: str) -> bool:
 def _check_datacite_response(res, action):
     """Return a DataCite response's JSON body, or raise DataCiteError.
 
-    DataCite reports failures as a non-2xx status with a JSON:API `errors` array -- e.g. a 422
-    when a DOI's metadata fails schema validation, which drafts are lenient about but the
-    `publish` event (draft -> findable) enforces in full. Treating that body as a success would
-    let a DOI silently stay a draft. An `errors` array on a 2xx is
-    treated as a failure too, as is a body that isn't JSON at all (e.g. a proxy's HTML error page).
+    Failures are a non-2xx with a JSON:API `errors` array (e.g. a 422 when `publish` enforces full schema
+    validation that drafts don't), which must not pass as success or the DOI silently stays a draft. An `errors`
+    array on a 2xx, or a non-JSON body (e.g. a proxy error page), also fails.
     """
 
     try:
@@ -78,18 +71,9 @@ def _check_datacite_response(res, action):
     if res.ok and body is not None and not errors:
         return body
 
-    if errors and not isinstance(errors, list):
-        errors = [errors]
     if errors:
-        detail = "; ".join(
-            (
-                ": ".join(str(part) for part in (error.get("source"), error.get("title")) if part)
-                if isinstance(error, dict)
-                else ""
-            )
-            or json.dumps(error)
-            for error in errors
-        )
+        errors = errors if isinstance(errors, list) else [errors]
+        detail = "; ".join(_describe_datacite_error(error) for error in errors)
     elif body is None:
         detail = f"non-JSON response: {res.text[:200]!r}"
     else:
@@ -101,37 +85,23 @@ def _check_datacite_response(res, action):
     )
 
 
-def _get_subjects(base_meta):
-    """Build DataCite's `subjects` property -- a list of `{"subject": ...}`
-    objects -- from the publication's `keywords`, normalized by
-    projects/schema_models/keywords.py, the same function the landing page's
-    schema.org `keywords` and `keywords` meta tag use (public_data/schema_org.py).
-    """
+def _describe_datacite_error(error):
+    """A JSON:API error as "source: title", or as JSON if it has neither."""
 
-    return [{"subject": keyword} for keyword in normalize_keywords(base_meta.get("keywords"))]
+    if isinstance(error, dict):
+        described = ": ".join(str(error[key]) for key in ("source", "title") if error.get(key))
+        if described:
+            return described
+    return json.dumps(error)
 
 
 def _get_rights_list(base_meta, project_id):
-    """Build DataCite's `rightsList` property from the publication's stored
-    license selection.
+    """DataCite `rightsList` from the stored license, using the same mapping as the landing page's `license` so
+    they never disagree.
 
-    Reuses the same license mapping (projects/schema_models/license_urls.py,
-    plus PORTAL_PUBLICATION_LICENSE_URLS) that public_data/schema_org.py's
-    `_get_license` resolves the
-    schema.org/Croissant `license` field from, so DataCite's record and this
-    publication's own landing page never disagree about what its license
-    resolves to. Portals whose form marks `license` required (DPMP) enforce it
-    in the publish wizard (drpMetadataValidate) and on the server
-    (publications/views.py), but publications made before it was required, or
-    in other portals, may have none. So an
-    unset license just means no `rightsList` entry here, not a fatal error
-    (Croissant still requires one -- see REQUIRED_CROISSANT_FIELDS in
-    public_data/schema_org.py -- so such a publication's landing page makes no
-    Croissant claim). An unmapped *label* (present, but with no mapped URL)
-    is a misconfiguration, but not one worth failing the DOI mint over --
-    Core-Portal is shared, and another portal's form may offer labels this
-    one doesn't know. So it's logged and left out, the same way the landing
-    page's `license` is, rather than sent as a bare-text rights entry.
+    An unset license (older publications, or portals that don't require one) just means no entry; the landing page
+    then makes no Croissant claim. An unmapped label is logged and omitted rather than failing the mint, since
+    Core-Portal is shared and other portals may offer labels this one doesn't know.
     """
 
     license_value = base_meta.get("license")
@@ -148,8 +118,7 @@ def _get_rights_list(base_meta, project_id):
         )
         return []
     rights = {"rights": license_value, "rightsUri": license_url}
-    # DataCite's recommended machine-readable license id, when the license has
-    # an SPDX one (LICENSE_SPDX_IDS).
+    # DataCite's recommended machine-readable id, when there's an SPDX one.
     spdx_id = resolve_license_spdx_id(license_value)
     if spdx_id:
         rights.update(
@@ -160,34 +129,15 @@ def _get_rights_list(base_meta, project_id):
     return [rights]
 
 
-def _get_issued_date(base_meta):
-    """Return the publication's "YYYY-MM-DD" issue date for DataCite's `dates`.
-
-    publish_project writes the date into the tree before building this payload: the source project's
-    stored first-publish date on a republish, or the published project's `created` on a first publish.
-    update_datacite_metadata's rebuild from a stored Publication reads that same date. Parsed by
-    get_publication_date (publications/utils.py), as the landing page's `datePublished` is. Returns
-    None for a tree with no usable date, rather than guessing today's: for a publication made before
-    that date was stored, today would overwrite the DOI's real Issued date. `publicationYear` is taken
-    from this date.
-    """
-
-    return get_publication_date(base_meta)
-
-
 def get_datacite_url(project_id: str, version: int | None = None):
-    """Build the landing-page URL a DOI resolves to: the version's published system id under
-    PORTAL_PUBLICATION_DATACITE_URL_PREFIX, when that's an absolute URL. For DPMP that's the
-    landing page's own canonical URL (get_landing_page_path), and every other portal's DOIs keep
-    resolving where they always have. There's no `request` here to fall back on the way the views
-    do -- this runs from Celery tasks -- so otherwise the landing page's path is used on
-    VANITY_BASE_URL.
+    """The landing-page URL a DOI resolves to: the version's system id under PORTAL_PUBLICATION_DATACITE_URL_PREFIX
+    if that's absolute (DPMP's canonical URL; other portals unchanged), else the landing page path on
+    VANITY_BASE_URL, since Celery tasks have no `request`.
     """
 
     prefix = settings.PORTAL_PUBLICATION_DATACITE_URL_PREFIX
     if get_configured_origin():
-        workspace_id = get_published_workspace_id(project_id, version)
-        return f"{prefix.rstrip('/')}/{settings.PORTAL_PROJECTS_PUBLISHED_SYSTEM_PREFIX}.{workspace_id}"
+        return f"{prefix.rstrip('/')}/{get_published_system_id(project_id, version)}"
 
     origin = settings.VANITY_BASE_URL
     if not origin:
@@ -196,8 +146,6 @@ def get_datacite_url(project_id: str, version: int | None = None):
             "nor VANITY_BASE_URL is configured -- refusing to mint a DataCite "
             "DOI without a real landing-page URL to register it against."
         )
-    # A republish's DOI points at that version's `vN` URL, the same one the
-    # landing page claims as canonical (see get_landing_page_path).
     return f"{origin}{get_landing_page_path(project_id, version)}"
 
 
@@ -206,20 +154,8 @@ def get_datacite_json(pub_graph: nx.DiGraph, project_id: str, version: int | Non
     Generate datacite payload for a publishable entity. `pub_graph` is the
     output of either `get_publication_subtree` or `get_publication_full_tree`.
 
-    `project_id` is the publication's bare project id (e.g. "PRJ-123", matching
-    Publication.project_id / public_data/urls.py's `index` route) -- it can't
-    be read off `pub_graph` itself: by the time this runs during publish,
-    NODE_ROOT's own `projectId` has already been rewritten to the
-    fully-qualified, possibly-versioned published system id (e.g.
-    "cep.project.published.PRJ-123" or "...PRJ-123v2" -- see
-    project_publish_operations.py's publish_project), which is a different
-    string than the bare id the `index` route's `project_id` kwarg expects.
-
-    `version` is the same republish counter (project_publish_operations.py's
-    publish_project argument, mirrored onto Publication.version) that
-    public_data/schema_org.py's schema.org JSON-LD already emits as `version`
-    -- optional here (defaults to None, omitted from the payload) since some
-    callers/tests mint a DOI with no version context at all.
+    `project_id` is the bare id (e.g. "PRJ-123"), passed because NODE_ROOT's `projectId` has already been rewritten
+    to the published system id by publish. `version` is the republish counter; optional (omitted when None).
     """
 
     datacite_json = {}
@@ -230,39 +166,30 @@ def get_datacite_json(pub_graph: nx.DiGraph, project_id: str, version: int | Non
 
     author_attr = []
 
-    # Whitespace-only counts as unset too, so it can't become a blank affiliation name.
     institution = (base_meta.get("institution") or "").strip() or None
 
     for author in base_meta.get("authors", []):
         first_name = (author.get("first_name") or "").strip()
         last_name = (author.get("last_name") or "").strip()
-        # DataCite rejects a creator with an empty `name` (a 422 at publish), so a nameless author is
-        # left out, matching the landing page's schema.org `creator` (public_data/schema_org.py).
+        # DataCite 422s on an empty `name`, so nameless authors are left out, as on the landing page.
         if not (first_name or last_name):
             logger.warning(f"Publication {project_id} has an author with no name; leaving them out of `creators`.")
             continue
         creator = {
-            # DataCite's schema requires `name` on every creator (the other
-            # name parts below are supplementary) -- "Family, Given" is
-            # DataCite's own recommended form, the same convention
-            # format_citation_author (public_data/citations.py) already uses
-            # for Scholar's citation_author tag.
+            # Required; "Family, Given" is DataCite's recommended form (as for citation_author).
             "name": ", ".join(part for part in (last_name, first_name) if part),
             "nameType": "Personal",
         }
-        # Left out when empty rather than sent as "": the name part is unknown, not blank.
         if first_name:
             creator["givenName"] = first_name
         if last_name:
             creator["familyName"] = last_name
-        # Every creator gets the publication-level `institution` (also the HostingInstitution
-        # contributor below). Left out when there's none: DataCite rejects a null affiliation name.
+        # The publication-level `institution` (also the HostingInstitution contributor); omitted when unset since
+        # DataCite rejects a null affiliation name.
         if institution:
             creator["affiliation"] = [{"name": institution}]
 
-        # Normalized the same way the landing page's `sameAs` is (projects/schema_models/
-        # orcid.py): a stored URL, a lowercase "x" or an unhyphenated iD all register as the
-        # same canonical URL, and an invalid value is left out rather than sent to DataCite.
+        # Normalized as for the landing page's `sameAs`; invalid values are left out.
         author_orcid_url = orcid_url(author.get("orcid_id"))
         if author_orcid_url:
             creator["nameIdentifiers"] = [
@@ -290,16 +217,13 @@ def get_datacite_json(pub_graph: nx.DiGraph, project_id: str, version: int | Non
         {
             "descriptionType": "Abstract",
             "description": base_meta["description"],
-            # Matches the `language` field below -- an IETF BCP-47 / ISO 639-1 code.
             "lang": "en",
         }
     ]
 
-    # `resourceType` is DataCite's free-text refinement of `resourceTypeGeneral`; with no finer
-    # category to offer, DataCite's guidance is to repeat the general type.
+    # With no finer category, DataCite's guidance is to repeat the general type.
     datacite_json["types"] = {"resourceTypeGeneral": "Dataset", "resourceType": "Dataset"}
-    # DataCite requires a publisher on every DOI and rejects a null or blank one with a 422, so fail
-    # here with the cause instead.
+    # DataCite 422s on a null/blank publisher, so fail here with the cause.
     publisher = get_publisher_name()
     if not publisher:
         raise ValueError(
@@ -308,31 +232,27 @@ def get_datacite_json(pub_graph: nx.DiGraph, project_id: str, version: int | Non
         )
     datacite_json["publisher"] = publisher
 
-    # The year comes from the Issued date, so the two (and the landing page's citeAs year) can't
-    # disagree. Only a first publish sends it: upsert_datacite_json drops it from an update. With no
-    # known date both are left out, so an update keeps the dates DataCite already has.
-    issued_date = _get_issued_date(base_meta)
+    # publish_project writes the first publish's date into the tree. The year comes from it so they (and citeAs)
+    # agree; upsert_datacite_json drops it on update. With no usable date both are omitted rather than guessing
+    # today, keeping DataCite's existing (real) Issued date.
+    issued_date = get_publication_date(base_meta)
     if issued_date:
         datacite_json["publicationYear"] = int(issued_date[:4])
         datacite_json["dates"] = [{"date": issued_date, "dateType": "Issued"}]
     else:
         logger.warning(f"Publication {project_id} has no publication date; sending DataCite no Issued date.")
 
-    datacite_json["subjects"] = _get_subjects(base_meta)
+    datacite_json["subjects"] = [{"subject": keyword} for keyword in normalize_keywords(base_meta.get("keywords"))]
     datacite_json["rightsList"] = _get_rights_list(base_meta, project_id)
     if version is not None:
         datacite_json["version"] = str(version)
 
-    # Where doi.org redirects: the version's landing page (get_datacite_url).
+    # Where doi.org redirects.
     datacite_json["url"] = get_datacite_url(project_id, version)
     datacite_json["prefix"] = settings.PORTAL_PUBLICATION_DATACITE_SHOULDER
-    # Sent on every create and update (see DATACITE_SCHEMA_VERSION).
     datacite_json["schemaVersion"] = DATACITE_SCHEMA_VERSION
 
-    # DataCite's schema requires an IETF BCP-47 / ISO 639-1 code here
-    # (e.g. "en"), not the language's English name -- matches the
-    # DC.language/citation_language/`inLanguage` value already emitted elsewhere
-    # for this same publication (public_data/schema_org.py, base.html).
+    # A BCP-47 / ISO 639-1 code, matching DC.language, citation_language and `inLanguage`.
     datacite_json["language"] = "en"
 
     datacite_json["identifiers"] = [
@@ -342,8 +262,7 @@ def get_datacite_json(pub_graph: nx.DiGraph, project_id: str, version: int | Non
         }
     ]
 
-    # DataCite rejects an empty relatedIdentifier with a 422 at the publish event, so an entry
-    # whose link is blank is skipped rather than sent.
+    # DataCite 422s on an empty relatedIdentifier, so blank links are skipped.
     datacite_json["relatedIdentifiers"] = []
     for r_data in base_meta.get("relatedDatasets", []):
         link = (r_data.get("datasetLink") or "").strip()
@@ -367,9 +286,7 @@ def get_datacite_json(pub_graph: nx.DiGraph, project_id: str, version: int | Non
 
     for r_data in base_meta.get("relatedPublications", []):
         identifier = {"relationType": relation_mapping.get(r_data.get("publicationType"), "References")}
-        # Normalized to a bare DOI (projects/schema_models/doi.py), the form DataCite expects for
-        # relatedIdentifierType "DOI". An empty value, or one that isn't a DOI, falls back to the link;
-        # an entry with neither is skipped.
+        # A bare DOI, as DataCite expects for type "DOI"; otherwise the link, or skip if neither.
         related_doi = normalize_doi(r_data.get("publicationDoi"))
         link = (r_data.get("publicationLink") or "").strip()
         if related_doi:
@@ -383,19 +300,16 @@ def get_datacite_json(pub_graph: nx.DiGraph, project_id: str, version: int | Non
     return datacite_json
 
 
-# Relation types get_datacite_json sends. Any other relation already registered on a DOI (e.g. a
-# pre-portal DOI's IsReferencedBy) is something the portal can't express, so updates keep it.
+# Relation types the portal sends; updates keep any other registered relation (e.g. a pre-portal IsReferencedBy).
 _PORTAL_RELATION_TYPES = frozenset({"References", "IsPartOf", "IsCitedBy", "IsDocumentedBy"})
 
 
 def get_registered_doi_attributes(doi: str) -> dict:
-    """The metadata DataCite currently holds for `doi`, as its JSON:API `attributes`. Raises
-    DataCiteError if DataCite doesn't return it. Authenticated, so a draft DOI is readable too.
-    """
+    """DataCite's current `attributes` for `doi` (authenticated, so drafts work). Raises DataCiteError on failure."""
 
     res = requests.get(
         f"{settings.DATACITE_URL.strip('/')}/dois/{doi}",
-        # Affiliations as objects, the form they're sent in, rather than DataCite's default strings.
+        # Affiliations as objects, as sent, not strings.
         params={"affiliation": "true"},
         auth=(settings.DATACITE_USER, settings.DATACITE_PASS),
         timeout=30,
@@ -407,9 +321,7 @@ def _creator_key(creator):
     return " ".join((creator.get("name") or "").casefold().split())
 
 
-# Registered entries the metadata schema rejects, which some pre-portal DOIs carry (e.g. a
-# contributor with no contributorType, or an empty relatedIdentifier). Sending one back would get the
-# whole update a 422, so they're dropped instead.
+# Schema-invalid entries some pre-portal DOIs carry; sending one back would 422 the whole update, so they're dropped.
 _INVALID_REGISTERED_ENTRY = {
     "contributors": lambda contributor: (
         not (contributor.get("contributorType") and (contributor.get("name") or "").strip())
@@ -425,20 +337,14 @@ _INVALID_REGISTERED_ENTRY = {
 
 
 def merge_registered_metadata(metadata: dict, registered: dict) -> dict:
-    """`metadata` (a get_datacite_json payload for a DOI that already exists) merged with what
-    DataCite already holds for that DOI, so an update can't erase metadata the portal doesn't
-    collect. DataCite replaces every list attribute sent wholesale, and DOIs registered before the
-    portal (or edited at DataCite) carry metadata no publication tree has.
+    """Merge `metadata` (an update payload) with DataCite's registered copy, since DataCite replaces every list sent
+    and older or externally edited DOIs carry metadata the portal doesn't collect.
 
-    The portal's values win for what it collects. Registered values are kept where the portal has
-    nothing of that kind: lists the publication leaves empty aren't sent at all, and registered
-    entries of a kind the portal never produces (subjects with a scheme, non-Abstract descriptions,
-    typed titles, contributor/date/relation types it doesn't send) are kept alongside its own. A
-    registered Issued date is kept too: it's the DOI's original issue date, which publicationYear
-    (never sent on an update) matches. A creator with the same name keeps its registered ORCID when
-    the portal has none, and its registered affiliation unless that's just the hosting institution
-    the portal gave every author. Registered entries the schema rejects (_INVALID_REGISTERED_ENTRY)
-    are dropped, and a list that had one is always sent, so DataCite's copy is cleaned too.
+    The portal wins for what it collects. Empty lists aren't sent; registered entries of kinds the portal never
+    produces (schemed subjects, non-Abstract descriptions, typed titles, unsent contributor/date/relation types) are
+    kept, as is the registered Issued date. A same-named creator keeps its registered ORCID if the portal has none,
+    and its affiliation unless that's just the hosting institution. Schema-invalid registered entries are dropped,
+    and any list that had one is sent so DataCite's copy is cleaned.
     """
 
     merged = dict(metadata)
@@ -513,9 +419,8 @@ def merge_registered_metadata(metadata: dict, registered: dict) -> dict:
 def upsert_datacite_json(datacite_json: dict, doi: str | None = None):
     """
     Create a draft DOI in datacite with the specified metadata. If a DOI is
-    specified, the metadata for that DOI is updated instead, merged with what
-    DataCite already holds for it (merge_registered_metadata). Raises
-    DataCiteError if DataCite rejects the request.
+    specified, the metadata for that DOI is updated instead, merged with DataCite's
+    copy (merge_registered_metadata). Raises DataCiteError if rejected.
     """
     if doi:
         datacite_json.pop("publicationYear", None)
@@ -550,12 +455,10 @@ def upsert_datacite_json(datacite_json: dict, doi: str | None = None):
 
 def publish_datacite_doi(doi: str, url: str | None = None, metadata: dict | None = None):
     """
-    Set a DOI's status to `Findable` in Datacite, and its URL to `url` when
-    given. `metadata` (a get_datacite_json payload) is sent in the same request,
-    so a republish's new metadata and URL reach DataCite together. As with any
-    update, its publicationYear is left out, and it's merged with what DataCite
-    already holds (merge_registered_metadata). Raises DataCiteError if DataCite
-    rejects it (e.g. metadata that fails full schema validation).
+    Set a DOI's status to `Findable` in Datacite, and its URL to `url` if given.
+    `metadata` is sent in the same request (merged, without publicationYear, as any
+    update), so a republish's metadata and URL arrive together. Raises DataCiteError
+    if rejected.
     """
     if metadata:
         metadata = merge_registered_metadata(metadata, get_registered_doi_attributes(doi))
@@ -577,8 +480,7 @@ def publish_datacite_doi(doi: str, url: str | None = None, metadata: dict | None
 
 def hide_datacite_doi(doi: str):
     """
-    Remove a Datacite DOI from public consumption. Raises DataCiteError if
-    DataCite rejects it.
+    Remove a Datacite DOI from public consumption. Raises DataCiteError if rejected.
     """
     payload = {"data": {"type": "dois", "attributes": {"event": "hide"}}}
 

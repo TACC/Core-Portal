@@ -99,12 +99,10 @@ urlpatterns = [
     ),
     path("workbench/", include("portal.apps.workbench.urls", namespace="workbench")),
     path("public-data/", include("portal.apps.public_data.urls", namespace="public")),
-    # Published-datasets sitemap. Not /sitemap.xml, which is Core-CMS's; beside the landing pages
-    # it lists, per the sitemap protocol's same-path rule. Before the published-datasets/ include,
-    # whose index_fallback would otherwise swallow it.
+    # Not /sitemap.xml (Core-CMS's); beside the landing pages, per the protocol's same-path rule. Before the
+    # published-datasets/ include, whose index_fallback would swallow it.
     path("published-datasets/sitemap.xml", SitemapView.as_view(), name="sitemap"),
-    # Numbered sitemap files, listed by sitemap.xml's <sitemapindex> once there are more
-    # publications than one sitemap file may hold (SitemapView's docstring).
+    # Numbered files listed by the <sitemapindex> when there are too many publications for one file.
     path("published-datasets/sitemap-<int:page>.xml", SitemapView.as_view(), name="sitemap_page"),
     path("published-datasets/", include("portal.apps.public_data.urls", namespace="publications")),
     path("request-access/", include("portal.apps.request_access.urls", namespace="request_access")),

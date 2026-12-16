@@ -104,13 +104,6 @@ def test_reports_a_missing_zip_checksum_when_there_is_a_web_mirror(settings):
     assert "--hash-archive test.project-1" in output
 
 
-def test_unknown_project_ids_are_an_error():
-    create("test.project-1")
-
-    with pytest.raises(CommandError, match="test.project-404"):
-        run("test.project-1", "test.project-404")
-
-
 def test_without_an_origin_setting_it_stops(settings):
     settings.PORTAL_PUBLICATION_DATACITE_URL_PREFIX = "/published-datasets"
     settings.VANITY_BASE_URL = ""

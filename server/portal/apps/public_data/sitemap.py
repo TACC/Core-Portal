@@ -1,7 +1,4 @@
-"""The published-datasets XML sitemap (https://www.sitemaps.org/protocol.html) that SitemapView
-(public_data/views.py) serves: which pages it lists, and the <urlset>/<sitemapindex> documents that
-list them.
-"""
+"""The published-datasets XML sitemap served by SitemapView: which pages it lists, and the documents listing them."""
 
 import logging
 
@@ -17,35 +14,28 @@ from portal.apps.publications.utils import get_landing_namespace
 
 logger = logging.getLogger(__name__)
 
-# SitemapView's entries are cached for this long. A publish or withdrawal shows up in the sitemap
-# within this window.
+# Sitemap entry cache lifetime; publishes and withdrawals appear within it.
 SITEMAP_CACHE_SECONDS = 5 * 60
 
-# Whether a publication's metadata builds is cached for this long per version and last_updated, so a
-# sitemap rebuild only builds the metadata of publications that changed. A settings change that fixes
-# or breaks a publication's metadata (e.g. PORTAL_PUBLICATION_LICENSE_URLS) shows up within this window.
+# Per-publication (version, last_updated) cache of whether metadata builds, so rebuilds only build changed ones.
+# Settings changes affecting it (e.g. PORTAL_PUBLICATION_LICENSE_URLS) appear within this window.
 METADATA_BUILDS_CACHE_SECONDS = 24 * 60 * 60
 
-# The sitemap protocol's limit on URLs in one sitemap file (and on sitemaps in one index). Past it,
-# SitemapView serves a sitemap index pointing at numbered sitemap files of up to this many URLs each.
+# The protocol's per-file URL limit (and sitemaps per index); beyond it, an index of numbered files is served.
 SITEMAP_MAX_URLS = 50_000
 
 _SITEMAP_NAMESPACE = "http://www.sitemaps.org/schemas/sitemap/0.9"
 
 
 def build_sitemap_entries(request):
-    """Every listed page's (escaped <loc>, <lastmod> datetime or None) pair: the published-datasets
-    catalog page first, when it's indexable (IndexView._is_catalog_page), then every listed
-    publication in project_id order.
-
-    Only publications whose landing page will actually be indexable are listed: published, not mid
-    first publish, and with metadata that builds -- one whose get_citation_context fails renders as
-    IndexView's generic noindex shell, so it's left out (and logged).
+    """(escaped <loc>, <lastmod> or None) for each listed page: the catalog page first (if indexable), then each
+    publication by project_id. Only publications that will be indexable are listed: published, not mid first
+    publish, and with metadata that builds (failures render noindex, so are omitted and logged).
     """
 
     entries = []
     if get_landing_namespace() == "publications":
-        # No <lastmod>: the catalog also changes when a dataset is withdrawn, which nothing records.
+        # No <lastmod>: withdrawals change it but aren't recorded.
         entries.append((escape(get_catalog_url(request)), None))
 
     publications = list(
@@ -67,10 +57,9 @@ def _metadata_builds_key(pub):
 
 
 def _get_metadata_builds(publications, request):
-    """{project_id: whether its landing-page metadata builds} for `publications` (loaded with only
-    the fields build_sitemap_entries needs). Cached per publication (METADATA_BUILDS_CACHE_SECONDS),
-    so only the publications without a cached result are loaded in full and built -- and a failure
-    is logged when it's built, not on every sitemap rebuild. Works uncached if the cache is down.
+    """{project_id: whether metadata builds} for `publications` (loaded with minimal fields). Cached per
+    publication, so only uncached ones are fully loaded and built, and failures are logged once. Works uncached if
+    the cache is down.
     """
 
     keys = {pub.project_id: _metadata_builds_key(pub) for pub in publications}
@@ -101,15 +90,14 @@ def _get_metadata_builds(publications, request):
             cache.set_many(built, METADATA_BUILDS_CACHE_SECONDS)
         except Exception:
             logger.warning("Sitemap metadata cache write failed.", exc_info=True)
-    # A publication withdrawn between the two queries isn't listed.
+    # Withdrawn between the two queries: not listed.
     return {project_id: builds.get(project_id, False) for project_id in keys}
 
 
 def render_sitemap(request, entries, page=None):
-    """The sitemap XML for `entries` (build_sitemap_entries' list): with no `page`, one <urlset>
-    listing them all, or past SITEMAP_MAX_URLS a <sitemapindex> of numbered sitemap files; with a
-    `page`, that numbered file's <urlset>. Raises Http404 for a page out of range, and for any page
-    while there's no index to list them -- a sitemap-1.xml then would duplicate sitemap.xml.
+    """Sitemap XML for `entries`: without `page`, one <urlset> or (past SITEMAP_MAX_URLS) a <sitemapindex>; with
+    `page`, that file's <urlset>. Http404 for an out-of-range page, or any page when there's no index (it would
+    duplicate sitemap.xml).
     """
 
     page_count = max(1, -(-len(entries) // SITEMAP_MAX_URLS))
@@ -138,9 +126,8 @@ def _render_urlset(entries):
 
 
 def _render_index(request, entries, page_count):
-    """A <sitemapindex> with one <sitemap> per numbered file. Each <lastmod> is the newest
-    <lastmod> in that file, so a crawler only refetches the files that changed. More than
-    SITEMAP_MAX_URLS files (2.5 billion publications) isn't handled.
+    """A <sitemapindex> of the numbered files, each <lastmod> being its newest entry's so crawlers refetch only
+    changed files. Over SITEMAP_MAX_URLS files isn't handled.
     """
 
     origin = get_publication_origin(request)

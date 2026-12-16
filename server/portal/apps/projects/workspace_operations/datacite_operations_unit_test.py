@@ -37,15 +37,13 @@ DATACITE_SETTINGS = override_settings(
 
 @pytest.fixture(autouse=True)
 def publisher(settings):
-    """get_datacite_json refuses to build a payload without a publisher, which DataCite requires;
-    unit_test_settings.py leaves it unset."""
+    """DataCite requires a publisher, which unit_test_settings.py leaves unset."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
 
 
 @pytest.fixture(autouse=True)
 def registered_doi(requests_mock):
-    """Updates first read what DataCite holds for the DOI (merge_registered_metadata); by default,
-    nothing."""
+    """Updates first read DataCite's copy of the DOI; empty by default."""
     return requests_mock.get(re.compile(r"https://api\.test\.datacite\.org/dois/.+"), json={"data": {"attributes": {}}})
 
 
@@ -65,9 +63,7 @@ def minimal_base_meta(**overrides):
     return base_meta
 
 
-# ---------------------------------------------------------------------------
-# get_datacite_json
-# ---------------------------------------------------------------------------
+# --- get_datacite_json ---
 
 
 @DATACITE_SETTINGS
@@ -100,7 +96,7 @@ def test_get_datacite_json_minimal():
 @pytest.mark.django_db
 @pytest.mark.parametrize("publisher", [None, "", "   "])
 def test_get_datacite_json_refuses_without_publisher(settings, publisher):
-    """DataCite rejects a DOI with a null or blank publisher, so the payload isn't built at all."""
+    """DataCite rejects a null or blank publisher, so no payload is built."""
     settings.PORTAL_PUBLICATION_PUBLISHER = publisher
 
     with pytest.raises(ValueError, match="PORTAL_PUBLICATION_PUBLISHER is unset or blank"):
@@ -129,8 +125,7 @@ def test_get_datacite_json_trims_publisher(settings):
     ],
 )
 def test_is_doi_under_shoulder(settings, shoulder, doi, expected):
-    """A DOI is only this portal's to update when its prefix is the configured shoulder; with no
-    shoulder configured, nothing is ruled out."""
+    """Only DOIs under the configured shoulder are updatable; with none configured, all are."""
     settings.PORTAL_PUBLICATION_DATACITE_SHOULDER = shoulder
 
     assert is_doi_under_shoulder(doi) is expected
@@ -143,8 +138,7 @@ def test_is_doi_under_shoulder(settings, shoulder, doi, expected):
     [("2019-11-30", 2019), (datetime.datetime(2021, 1, 1, 0, 0), 2021)],
 )
 def test_get_datacite_json_publication_year_matches_issued_date(stored, expected_year):
-    """publicationYear comes from the Issued date, so a republish of an older dataset doesn't claim
-    this year."""
+    """publicationYear comes from the Issued date, so republishing an older dataset doesn't claim this year."""
     result = get_datacite_json(make_pub_graph(minimal_base_meta(publicationDate=stored)), "test.project-1")
     assert result["publicationYear"] == expected_year
     assert result["dates"][0]["date"].startswith(str(expected_year))
@@ -162,8 +156,7 @@ def test_get_datacite_json_publication_year_matches_issued_date(stored, expected
     ],
 )
 def test_get_datacite_json_issued_date_from_stored_publication_date(stored, expected):
-    """A republish (or update_datacite_metadata) keeps the original publication date, whether it's
-    still a datetime in memory or has been saved as an ISO string."""
+    """The original publication date is kept, whether a datetime or a saved ISO string."""
     result = get_datacite_json(make_pub_graph(minimal_base_meta(publicationDate=stored)), "test.project-1")
     assert result["dates"] == [{"date": expected, "dateType": "Issued"}]
 
@@ -179,8 +172,7 @@ def test_get_datacite_json_issued_date_reads_snake_case_key():
 @pytest.mark.django_db
 @pytest.mark.parametrize("stored", [None, "", "not a date", 2024])
 def test_get_datacite_json_omits_dates_without_a_publication_date(caplog, stored):
-    """With no usable publicationDate in the tree, today's date would overwrite an older DOI's real
-    Issued date, so neither it nor publicationYear is sent."""
+    """With no usable date, neither Issued nor publicationYear is sent (today's would overwrite the real one)."""
     result = get_datacite_json(make_pub_graph(minimal_base_meta(publicationDate=stored)), "test.project-1")
     assert "dates" not in result
     assert "publicationYear" not in result
@@ -190,8 +182,7 @@ def test_get_datacite_json_omits_dates_without_a_publication_date(caplog, stored
 @DATACITE_SETTINGS
 @pytest.mark.django_db
 def test_get_datacite_json_with_institution_and_authors():
-    """The publication-level institution is the HostingInstitution contributor and every creator's
-    affiliation; an author's own institution is ignored."""
+    """The publication-level institution is the HostingInstitution and every creator's affiliation."""
     base_meta = minimal_base_meta(
         institution="Test University",
         authors=[
@@ -226,8 +217,7 @@ def test_get_datacite_json_with_institution_and_authors():
 @pytest.mark.django_db
 @pytest.mark.parametrize("institution", [None, "", "   "])
 def test_get_datacite_json_omits_affiliation_without_institution(institution):
-    """The DPMP publish form has no institution field. DataCite rejects a null
-    affiliation name, so affiliation is left out instead of sent as {"name": null}."""
+    """DPMP has no institution field; a null affiliation name is rejected, so affiliation is omitted."""
     institution_field = {} if institution is None else {"institution": institution}
     base_meta = minimal_base_meta(
         authors=[{"first_name": "Ada", "last_name": "Lovelace", **institution_field}],
@@ -277,8 +267,7 @@ def test_get_datacite_json_strips_institution_whitespace():
 @pytest.mark.django_db
 @pytest.mark.parametrize("author_institution", [None, "", "   ", "Analytical Engine Society"])
 def test_get_datacite_json_affiliation_is_publication_institution(author_institution):
-    """Every author is affiliated with the publication's (stripped) institution,
-    whatever their own institution field holds."""
+    """Every author gets the publication's stripped institution, whatever their own."""
     author_field = {} if author_institution is None else {"institution": author_institution}
     base_meta = minimal_base_meta(
         institution="  Test University  ",
@@ -296,8 +285,7 @@ def test_get_datacite_json_affiliation_is_publication_institution(author_institu
     [{}, {"first_name": "", "last_name": ""}, {"first_name": None, "last_name": None}, {"first_name": "  "}],
 )
 def test_get_datacite_json_leaves_out_author_with_no_name(caplog, nameless_author):
-    """DataCite rejects a creator with an empty `name`, so a nameless author is left out (and
-    logged) rather than sent."""
+    """Nameless authors (rejected by DataCite) are left out and logged."""
     base_meta = minimal_base_meta(authors=[nameless_author, {"first_name": "Ada", "last_name": "Lovelace"}])
     result = get_datacite_json(make_pub_graph(base_meta), "test.project-1")
 
@@ -381,15 +369,14 @@ def test_get_datacite_json_invalid_orcid_omits_name_identifiers(orcid_id):
     "orcid_id,expected",
     [
         ("0000-0002-1825-0097", "https://orcid.org/0000-0002-1825-0097"),
-        # The modal's pattern is case-insensitive, so it saves a lowercase check character as typed.
+        # The modal's pattern is case-insensitive, so a lowercase "x" can be saved.
         ("0000-0002-9079-593x", "https://orcid.org/0000-0002-9079-593X"),
         # Matches the modal's pattern but fails the checksum, so it's left out.
         ("0000-0002-1825-0098", None),
     ],
 )
 def test_get_datacite_json_orcid_from_add_orcid_modal(orcid_id, expected):
-    """An author as ReorderUserList saves it after AddOrcidModal: get_project_user's fields plus a
-    bare, hyphenated `orcid_id` matching the modal's ORCID_PATTERN (^\\d{4}-\\d{4}-\\d{4}-\\d{3}[0-9X]$/i)."""
+    """An author as saved by ReorderUserList after AddOrcidModal: a bare hyphenated `orcid_id` per ORCID_PATTERN."""
     author = {
         "username": "alovelace",
         "first_name": "Ada",
@@ -421,8 +408,7 @@ def test_get_datacite_json_raises_without_any_configured_origin():
     PORTAL_PUBLICATION_DATACITE_URL_PREFIX="https://vanity.example.org/published-datasets",
 )
 def test_get_datacite_json_url_prefers_datacite_url_prefix_origin_over_vanity():
-    # DRP prod shape: VANITY_BASE_URL falls back to the internal _WH_BASE_URL host, while the
-    # prefix (and so the landing page's canonical/JSON-LD/sitemap URLs) uses the vanity domain.
+    # DRP prod: VANITY_BASE_URL falls back to the internal _WH_BASE_URL host; the prefix uses the vanity domain.
     result = get_datacite_json(make_pub_graph(minimal_base_meta()), "test.project-1")
     expected_path = reverse("publications:index", kwargs={"project_id": "test.project-1"})
     assert result["url"] == f"https://vanity.example.org{expected_path}"
@@ -431,8 +417,7 @@ def test_get_datacite_json_url_prefers_datacite_url_prefix_origin_over_vanity():
 @pytest.mark.django_db
 @override_settings(PORTAL_PUBLICATION_DATACITE_URL_PREFIX="https://vanity.example.org/published-datasets")
 def test_get_datacite_json_url_names_a_republishs_version():
-    # A republish's DOI resolves to that version's own `vN` landing page, which the client app
-    # needs to load that version's files rather than version 1's.
+    # A republish's DOI resolves to its own `vN` page, which the client needs to load that version's files.
     result = get_datacite_json(make_pub_graph(minimal_base_meta()), "test.project-1", 2)
     assert result["url"] == "https://vanity.example.org/published-datasets/test.project.published.test.project-1v2"
 
@@ -449,15 +434,12 @@ def test_get_datacite_json_url_falls_back_to_vanity_when_prefix_not_absolute():
 @override_settings(PORTAL_PUBLICATION_DATACITE_URL_PREFIX="https://cep.test/data/tapis/projects/")
 @pytest.mark.parametrize("version,suffix", [(None, ""), (1, ""), (3, "v3")])
 def test_get_datacite_url_keeps_other_portals_dois_under_their_prefix(version, suffix):
-    """A portal whose prefix doesn't point at /published-datasets registers DOIs where it always
-    has: the version's published system id under its prefix."""
+    """Portals whose prefix isn't /published-datasets keep registering the system id under their prefix."""
     result = get_datacite_json(make_pub_graph(minimal_base_meta()), "test.project-1", version)
     assert result["url"] == f"https://cep.test/data/tapis/projects/test.project.published.test.project-1{suffix}"
 
 
-# ---------------------------------------------------------------------------
-# get_datacite_json: subjects
-# ---------------------------------------------------------------------------
+# --- get_datacite_json: subjects ---
 
 
 @DATACITE_SETTINGS
@@ -488,9 +470,7 @@ def test_get_datacite_json_subjects_empty_when_no_keywords():
     assert result["subjects"] == []
 
 
-# ---------------------------------------------------------------------------
-# get_datacite_json: rightsList
-# ---------------------------------------------------------------------------
+# --- get_datacite_json: rightsList ---
 
 
 @DATACITE_SETTINGS
@@ -539,7 +519,7 @@ def test_get_datacite_json_rights_list_empty_when_no_license():
 @DATACITE_SETTINGS
 @pytest.mark.django_db
 def test_get_datacite_json_rights_list_logs_and_omits_unmapped_label(caplog):
-    """Another portal's form may offer a label this one doesn't map, which mustn't block its DOIs."""
+    """Another portal's unmapped label mustn't block its DOIs."""
     base_meta = minimal_base_meta(license="unmapped-license")
     result = get_datacite_json(make_pub_graph(base_meta), "test.project-1")
     assert result["rightsList"] == []
@@ -590,9 +570,7 @@ def test_get_datacite_json_rights_list_resolves_built_in_cc_by():
     ]
 
 
-# ---------------------------------------------------------------------------
-# get_datacite_json: version
-# ---------------------------------------------------------------------------
+# --- get_datacite_json: version ---
 
 
 @DATACITE_SETTINGS
@@ -645,7 +623,7 @@ def test_get_datacite_json_related_datasets_skipped_when_incomplete():
 @pytest.mark.django_db
 @pytest.mark.parametrize("blank_link", ["", "   ", None])
 def test_get_datacite_json_related_datasets_and_software_skip_blank_links(blank_link):
-    """DataCite rejects an empty relatedIdentifier with a 422, so a blank link is never sent."""
+    """DataCite 422s on an empty relatedIdentifier, so blank links aren't sent."""
     base_meta = minimal_base_meta(
         relatedDatasets=[{"datasetTitle": "D", "datasetDescription": "desc", "datasetLink": blank_link}],
         relatedSoftware=[{"softwareTitle": "S", "softwareDescription": "desc", "softwareLink": blank_link}],
@@ -824,9 +802,7 @@ def test_get_datacite_json_related_publications_uses_doi_without_link(blank_link
     ]
 
 
-# ---------------------------------------------------------------------------
-# upsert_datacite_json
-# ---------------------------------------------------------------------------
+# --- upsert_datacite_json ---
 
 
 @DATACITE_SETTINGS
@@ -868,7 +844,7 @@ def test_upsert_datacite_json_updates_and_strips_publication_year_when_doi_given
     assert request.url == "https://api.test.datacite.org/dois/10.1234/existing"
     payload = request.json()
     assert "publicationYear" not in payload["data"]["attributes"]
-    # The function pops the key from the caller's own dict, not just a copy.
+    # Popped from the caller's dict, not a copy.
     assert "publicationYear" not in datacite_json
 
 
@@ -882,8 +858,7 @@ def test_upsert_datacite_json_updates_and_strips_publication_year_when_doi_given
     ],
 )
 def test_datacite_schema_version_is_sent_on_create_and_update(requests_mock, doi, method, url):
-    """The payload get_datacite_json builds names the kernel-4 schema, and upsert_datacite_json
-    sends it on both a create (POST) and an update (PUT)."""
+    """The kernel-4 schemaVersion is sent on both create (POST) and update (PUT)."""
     getattr(requests_mock, method.lower())(url, json={"data": {"id": doi or "10.1234/newly-minted"}})
     datacite_json = get_datacite_json(make_pub_graph(minimal_base_meta()), "test.project-1")
 
@@ -931,7 +906,7 @@ def test_upsert_datacite_json_create_reads_nothing(requests_mock, registered_doi
 
 @DATACITE_SETTINGS
 def test_update_isnt_sent_when_registered_metadata_cant_be_read(requests_mock):
-    """Updating blind could erase what the DOI holds, so a failed read fails the update."""
+    """A failed read fails the update rather than risk erasing data."""
     requests_mock.get(DOI_URL, status_code=503, text="<html>down</html>")
     put = requests_mock.put(DOI_URL, json={"data": {}})
 
@@ -949,13 +924,11 @@ def test_get_registered_doi_attributes(requests_mock):
     assert get_registered_doi_attributes("10.1234/abc") == {"titles": [{"title": "T"}]}
 
 
-# ---------------------------------------------------------------------------
-# merge_registered_metadata
-# ---------------------------------------------------------------------------
+# --- merge_registered_metadata ---
 
 ORCID = {"nameIdentifier": "https://orcid.org/0000-0002-1825-0097", "nameIdentifierScheme": "ORCID"}
 
-# What a pre-portal DOI registered at DataCite looks like: richer than any publication tree.
+# A pre-portal DOI as registered at DataCite: richer than any publication tree.
 LEGACY_REGISTERED = {
     "creators": [
         {"name": "Lovelace, Ada", "nameIdentifiers": [ORCID], "affiliation": [{"name": "Own University"}]},
@@ -1028,7 +1001,7 @@ def test_merge_registered_metadata_keeps_entries_of_kinds_the_portal_never_sends
         {"name": "Hosting University", "contributorType": "HostingInstitution"},
         {"name": "Grace Hopper", "contributorType": "ContactPerson"},
     ]
-    # The registered Issued date is the DOI's original one, which its publicationYear matches.
+    # The registered Issued date is the original, matching publicationYear.
     assert merged["dates"] == [
         {"date": "2015", "dateType": "Issued"},
         {"date": "2015-06-11", "dateType": "Accepted"},
@@ -1056,7 +1029,7 @@ def test_merge_registered_metadata_keeps_creators_orcid_and_own_affiliation():
     ada, alan = merged["creators"]
     assert ada["nameIdentifiers"] == [ORCID]
     assert ada["affiliation"] == [{"name": "Own University"}]
-    # The hosting institution the portal gave every author isn't an affiliation of the author's own.
+    # The portal-assigned hosting institution isn't the author's own affiliation.
     assert alan == {"name": "Turing, Alan", "affiliation": [{"name": "Hosting University"}]}
 
 
@@ -1098,7 +1071,7 @@ def test_merge_registered_metadata_sends_the_portals_issued_date_when_none_is_re
     ]
 
 
-# Entries a pre-portal DOI (e.g. 10.17612/P7D96T) carries that the schema rejects.
+# Schema-invalid entries some pre-portal DOIs carry.
 INVALID_CONTRIBUTOR = {"name": "Someone", "contributorType": None}
 INVALID_RELATION = {"relatedIdentifier": "", "relatedIdentifierType": "DOI", "relationType": "IsReferencedBy"}
 
@@ -1127,8 +1100,7 @@ def test_merge_registered_metadata_drops_registered_entries_the_schema_rejects(c
 
 
 def test_merge_registered_metadata_sends_a_cleaned_list_the_publication_lacks():
-    """Leaving the list out would leave DataCite's invalid entry in place, so its valid entries
-    (or none) are sent instead."""
+    """Omitting the list would leave DataCite's invalid entry, so the valid entries (or none) are sent."""
     kept = {"relatedIdentifier": "10.1/old", "relatedIdentifierType": "DOI", "relationType": "IsCitedBy"}
     registered = {"contributors": [INVALID_CONTRIBUTOR], "relatedIdentifiers": [INVALID_RELATION, kept]}
 
@@ -1153,9 +1125,7 @@ def test_merge_registered_metadata_doesnt_change_its_arguments():
     assert registered == LEGACY_REGISTERED
 
 
-# ---------------------------------------------------------------------------
-# publish_datacite_doi / hide_datacite_doi
-# ---------------------------------------------------------------------------
+# --- publish_datacite_doi / hide_datacite_doi ---
 
 
 @DATACITE_SETTINGS
@@ -1193,7 +1163,7 @@ def test_publish_datacite_doi_with_metadata_sends_it_with_the_event(requests_moc
     }
     publish_datacite_doi("10.1234/abc", metadata=metadata)
     attributes = requests_mock.last_request.json()["data"]["attributes"]
-    # An update keeps the year originally registered, and the event is always `publish`.
+    # An update keeps the registered year; the event is always `publish`.
     assert attributes == {
         "titles": [{"title": "v2"}],
         "version": "2",
@@ -1215,13 +1185,11 @@ def test_hide_datacite_doi(requests_mock):
     assert payload == {"data": {"type": "dois", "attributes": {"event": "hide"}}}
 
 
-# ---------------------------------------------------------------------------
-# DataCite error handling (upsert_datacite_json / publish_datacite_doi / hide_datacite_doi)
-# ---------------------------------------------------------------------------
+# --- DataCite error handling (upsert_datacite_json / publish_datacite_doi / hide_datacite_doi) ---
 
 DOI_URL = "https://api.test.datacite.org/dois/10.1234/abc"
 
-# (requests_mock method, URL, call, action named in the error message) for every DataCite write.
+# (requests_mock method, URL, call, action in error message) per DataCite write.
 DATACITE_CALLS = [
     pytest.param(
         "post",
@@ -1250,8 +1218,7 @@ VALIDATION_ERRORS = [
 @DATACITE_SETTINGS
 @pytest.mark.parametrize("method, url, call, action", DATACITE_CALLS)
 def test_datacite_call_raises_with_datacite_errors_on_error_status(requests_mock, method, url, call, action):
-    """A rejected request (e.g. a 422 when a DOI's metadata fails validation) raises, naming each
-    of DataCite's own errors, instead of returning the error body as if it were a success."""
+    """A rejection (e.g. 422) raises with each DataCite error rather than returning the body as success."""
     requests_mock.register_uri(method.upper(), url, status_code=422, json={"errors": VALIDATION_ERRORS})
 
     with pytest.raises(DataCiteError) as exc_info:
@@ -1291,7 +1258,7 @@ def test_datacite_call_raises_on_error_status_without_errors_array(requests_mock
 @pytest.mark.parametrize("status_code", [200, 502])
 @pytest.mark.parametrize("method, url, call, action", DATACITE_CALLS)
 def test_datacite_call_raises_on_non_json_body(requests_mock, method, url, call, action, status_code):
-    """E.g. a proxy's HTML error page -- previously res.json() raised an opaque JSONDecodeError."""
+    """E.g. a proxy's HTML error page, which used to raise an opaque JSONDecodeError."""
     requests_mock.register_uri(method.upper(), url, status_code=status_code, text="<html>Bad Gateway</html>")
 
     with pytest.raises(DataCiteError) as exc_info:
@@ -1309,7 +1276,7 @@ def test_datacite_call_raises_on_non_json_body(requests_mock, method, url, call,
     [
         # Not a list: treated as a single error.
         ({"title": "Only one"}, "Only one"),
-        # Items with neither `source` nor `title` (or that aren't objects) fall back to their JSON.
+        # Items without `source`/`title`, or non-objects, fall back to their JSON.
         ([{"status": "500"}, "plain string"], '{"status": "500"}; "plain string"'),
     ],
 )
@@ -1322,9 +1289,7 @@ def test_datacite_error_detail_tolerates_unexpected_errors_shapes(requests_mock,
     assert str(exc_info.value) == f"DataCite publish of 10.1234/abc failed (HTTP 500): {detail}"
 
 
-# ---------------------------------------------------------------------------
-# get_doi_publication_date
-# ---------------------------------------------------------------------------
+# --- get_doi_publication_date ---
 
 
 @DATACITE_SETTINGS

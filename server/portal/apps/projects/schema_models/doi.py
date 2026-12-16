@@ -1,15 +1,8 @@
-"""Normalization of DOIs entered for related publications.
+"""Normalization of related-publication DOIs, shared by schema.org `citation.identifier` and DataCite
+`relatedIdentifiers`.
 
-Shared between public_data/citations.py (schema.org `citation.identifier`) and
-projects/workspace_operations/datacite_operations.py (DataCite
-`relatedIdentifiers`), so both turn a stored `publicationDoi` into the same
-bare DOI, or both leave it out.
-
-The publish form takes the DOI as free text, so it arrives in whatever form
-the author copied it: a bare "10.1234/abc", "doi:10.1234/abc", or a resolver
-URL such as "https://doi.org/10.1234/abc". Used as-is, a URL form became
-"https://doi.org/https://doi.org/..." in the landing page's JSON-LD, and a
-non-DOI `relatedIdentifier` in DataCite.
+The form takes free text: "10.1234/abc", "doi:10.1234/abc" or a resolver URL. Used as-is, a URL became
+"https://doi.org/https://doi.org/..." in JSON-LD and a non-DOI `relatedIdentifier` in DataCite.
 """
 
 import re
@@ -17,10 +10,8 @@ from urllib.parse import unquote
 
 DOI_URL_PREFIX = "https://doi.org/"
 
-# An optional "doi:" label or doi.org / dx.doi.org resolver URL (any scheme,
-# optional "www."), then the DOI itself: "10.", a registrant code (digits,
-# optionally subdivided by dots, e.g. "10.1000.10"), "/" and a non-empty suffix
-# with no whitespace.
+# Optional "doi:" or (dx.)doi.org resolver prefix, then "10.", a registrant code (e.g. "10.1000.10"), "/" and a
+# non-empty, whitespace-free suffix.
 _DOI_RE = re.compile(
     r"(?:doi:\s*|(?:https?://)?(?:www\.|dx\.)?doi\.org/)?(10\.\d+(?:\.\d+)*/\S+)",
     re.IGNORECASE,
@@ -28,9 +19,7 @@ _DOI_RE = re.compile(
 
 
 def normalize_doi(value: str | None) -> str | None:
-    """Return the bare "10.1234/abc" form of a stored DOI, or None if it's unset
-    or isn't a DOI. A resolver URL's percent-encoding is decoded, since the DOI
-    itself is the unencoded name."""
+    """Bare "10.1234/abc" DOI, or None if unset or not a DOI. Resolver URLs are percent-decoded."""
 
     value = (value or "").strip()
     match = _DOI_RE.fullmatch(value)

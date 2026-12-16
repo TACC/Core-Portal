@@ -85,23 +85,9 @@ def test_dry_run_does_nothing(publications, mock_archive, mock_poll, mock_load):
 
 
 def test_old_archive_app_version_is_a_command_error(publications, mocker, mock_poll):
-    """archive_publication_files refuses checksum_only on an app < 0.0.3 (it would re-run the full
-    archive); the command surfaces that instead of a traceback, before submitting anything."""
+    """An app < 0.0.3 refusal is reported cleanly, not as a traceback, before anything is submitted."""
     mocker.patch(f"{DIR}.archive_publication_files", side_effect=ValueError("doesn't support checksumOnly"))
 
     with pytest.raises(CommandError, match="doesn't support checksumOnly"):
         run("--all")
     mock_poll.assert_not_called()
-
-
-@pytest.mark.parametrize("project_id", ["test.project-404", "test.project-9"])
-def test_unknown_or_unpublished_project_id_errors(publications, mock_archive, project_id):
-    with pytest.raises(CommandError, match=project_id):
-        run(project_id)
-    mock_archive.assert_not_called()
-
-
-@pytest.mark.parametrize("args", [(), ("test.project-1", "--all")])
-def test_requires_exactly_one_of_ids_or_all(publications, mock_archive, args):
-    with pytest.raises(CommandError, match="either one or more project ids, or --all"):
-        run(*args)

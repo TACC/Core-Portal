@@ -1,7 +1,4 @@
-"""Citations for a publication's landing page: the APA and BibTeX citations of the dataset
-itself, the related works it recommends citing, and the values of its Google Scholar
-(citation_*) tags.
-"""
+"""Landing-page citations: APA/BibTeX for the dataset, recommended related works, and Google Scholar tag values."""
 
 import mimetypes
 import re
@@ -9,10 +6,9 @@ import unicodedata
 
 from portal.apps.projects.schema_models.doi import doi_url, normalize_doi
 from portal.apps.public_data.links import get_landing_page_url, get_publication_file_url
-from portal.apps.publications.utils import get_publisher_name
+from portal.apps.publications.utils import get_publisher_name, get_stored_publication_date
 
-# Characters that are special to (La)TeX inside a BibTeX field value, and how to write each one
-# literally, so a title like "Pores & 50% porosity" can't break the entry or the document citing it.
+# TeX-special characters escaped in BibTeX values, so e.g. "&" or "%" can't break the entry.
 _BIBTEX_ESCAPES = str.maketrans(
     {
         "\\": r"\textbackslash{}",
@@ -29,9 +25,20 @@ _BIBTEX_ESCAPES = str.maketrans(
 )
 
 
+def _get_cited_authors(base_meta):
+    """The authors a citation names: those with a last name."""
+
+    return [author for author in base_meta.get("authors", []) if (author.get("last_name") or "").strip()]
+
+
+def _get_publication_year(base_meta):
+    """The stored publication date's year digits, or ""."""
+
+    return re.sub(r"[^0-9]", "", str(get_stored_publication_date(base_meta) or "")[:4])
+
+
 def _format_apa_author(author):
-    """Format one author as "Family, G." -- the APA form DataCite's own citation formatter uses --
-    with an initial for each given name, keeping hyphens ("Jean-Paul" -> "J.-P.")."""
+    """One author as "Family, G." (DataCite's APA form), with hyphenated initials ("Jean-Paul" -> "J.-P.")."""
 
     initials = [
         "-".join(f"{part[0]}." for part in name.split("-") if part) for name in (author.get("first_name") or "").split()
@@ -41,92 +48,68 @@ def _format_apa_author(author):
 
 
 def _end_sentence(text):
-    """`text` ending in exactly one sentence-ending mark, so a title or name that already ends in
-    one doesn't get a second period."""
+    """`text` ending in exactly one sentence-ending mark."""
 
     return text if text.endswith((".", "?", "!")) else f"{text}."
 
 
 def get_apa_citation(base_meta, doi, project_id, version, request):
-    """Build a plain-text citation for the landing page's visible summary, following DataCite's
-    recommended citation format (Creator(s) (PublicationYear). Title. Publisher. Identifier),
-    in the APA style DataCite's own citation formatter produces -- e.g. "Lovelace, A., & Turing, A.
-    (2024). Title. Publisher. https://doi.org/..." -- from metadata already available on the
-    publication so it can't go stale like a hand-written placeholder would. Authors without a last
-    name are left out.
+    """Plain-text APA citation (DataCite's format: Creators (Year). Title. Publisher. Identifier) for the visible
+    summary, built from stored metadata so it can't go stale. Authors without a last name are left out.
     """
 
-    author_names = [
-        _format_apa_author(author) for author in base_meta.get("authors", []) if (author.get("last_name") or "").strip()
-    ]
+    author_names = [_format_apa_author(author) for author in _get_cited_authors(base_meta)]
     if len(author_names) > 1:
         author_names = [f"{', '.join(author_names[:-1])}, & {author_names[-1]}"]
-
-    publication_date = base_meta.get("publicationDate") or base_meta.get("publication_date") or ""
-    year = publication_date[:4] if publication_date else ""
+    year = _get_publication_year(base_meta)
 
     identifier = doi_url(doi) or get_landing_page_url(project_id, version, request)
 
     creator_and_year = " ".join([*author_names, *([f"({year})"] if year else [])])
     sentences = [creator_and_year, base_meta.get("title"), get_publisher_name()]
-    # The identifier is a URL, so it isn't followed by a period.
+    # The identifier is a URL, so no trailing period.
     return " ".join([*(_end_sentence(part.strip()) for part in sentences if part and part.strip()), identifier])
 
 
 def _bibtex_value(text):
-    """`text` as one BibTeX field value: whitespace (including newlines) collapsed, and TeX's
-    special characters escaped (_BIBTEX_ESCAPES)."""
+    """`text` as a BibTeX value: whitespace collapsed and TeX characters escaped."""
 
     return " ".join(str(text).split()).translate(_BIBTEX_ESCAPES)
 
 
 def _bibtex_verbatim(text):
-    """`text` (a DOI or URL) as a verbatim BibTeX field, which biblatex and the url package read as
-    is -- so nothing is escaped, but braces and backslashes, which would still end the field early,
-    are dropped. Neither appears in a real DOI or in the URLs built here."""
+    """`text` (DOI or URL) as a verbatim BibTeX field: unescaped, but braces, backslashes and whitespace (which would
+    end the field) removed. None occur in real DOIs or our URLs."""
 
     return re.sub(r"[{}\\\s]", "", text)
 
 
 def _get_bibtex_key(base_meta, project_id):
-    """A citation key in the usual "lastnameYEAR" form ("lovelace2024"), from the first author with
-    a last name, reduced to ASCII letters and digits since BibTeX keys can't hold spaces, commas or
-    braces. Falls back to the project id ("DRP7"), which every publication has."""
+    """A "lastnameYEAR" citation key from the first author with a last name, ASCII alphanumerics only; falls back to
+    the project id."""
 
-    last_names = [
-        (author.get("last_name") or "").strip()
-        for author in base_meta.get("authors", [])
-        if (author.get("last_name") or "").strip()
-    ]
-    publication_date = base_meta.get("publicationDate") or base_meta.get("publication_date") or ""
-    if last_names:
-        ascii_name = unicodedata.normalize("NFKD", last_names[0]).encode("ascii", "ignore").decode()
-        key = re.sub(r"[^A-Za-z0-9]", "", ascii_name).lower() + re.sub(r"[^0-9]", "", publication_date[:4])
+    authors = _get_cited_authors(base_meta)
+    if authors:
+        last_name = authors[0]["last_name"].strip()
+        ascii_name = unicodedata.normalize("NFKD", last_name).encode("ascii", "ignore").decode()
+        key = re.sub(r"[^A-Za-z0-9]", "", ascii_name).lower() + _get_publication_year(base_meta)
         if key and key[0].isalpha():
             return key
     return re.sub(r"[^A-Za-z0-9]", "", project_id)
 
 
 def get_bibtex_citation(base_meta, doi, project_id, version, request):
-    """Build a BibTeX entry for the Croissant `citeAs` property, whose spec asks for BibTeX
-    ("Ideally, citations should be expressed using the bibtex format"). It's an @misc entry, the
-    type DataCite's own BibTeX export uses for a dataset, with the same parts as the APA citation
-    (get_apa_citation): authors as "Family, Given" joined by "and" (those without a last name are
-    left out, as in the APA form), title, publisher, year, and the DOI, or the landing page's URL
-    when there's no DOI. Missing parts are left out.
+    """BibTeX @misc entry (as DataCite exports datasets) for Croissant's `citeAs`, with the APA citation's parts:
+    "Family, Given" authors joined by "and", title, publisher, year, and the DOI or else the landing page URL.
+    Missing parts are omitted.
     """
 
-    authors = [
-        _bibtex_value(format_citation_author(author))
-        for author in base_meta.get("authors", [])
-        if (author.get("last_name") or "").strip()
-    ]
-    publication_date = base_meta.get("publicationDate") or base_meta.get("publication_date") or ""
+    authors = [_bibtex_value(format_citation_author(author)) for author in _get_cited_authors(base_meta)]
     fields = [
         ("author", " and ".join(authors)),
         ("title", _bibtex_value(base_meta.get("title") or "")),
         ("publisher", _bibtex_value(get_publisher_name() or "")),
-        ("year", re.sub(r"[^0-9]", "", publication_date[:4])),
+        ("year", _get_publication_year(base_meta)),
         ("doi", _bibtex_verbatim(normalize_doi(doi) or "")),
         ("url", _bibtex_verbatim(doi_url(doi) or get_landing_page_url(project_id, version, request))),
     ]
@@ -135,19 +118,11 @@ def get_bibtex_citation(base_meta, doi, project_id, version, request):
 
 
 def get_citations(base_meta):
-    """Build the schema.org `citation` list -- CreativeWork entries for academic articles the
-    data provider recommends citing in addition to the dataset itself
-    (https://developers.google.com/search/docs/appearance/structured-data/dataset) -- from the
-    publication's `relatedPublications` entries. This is a distinct property from Croissant's
-    own `citeAs` (built by get_bibtex_citation above): `citeAs` says how to cite *this* dataset,
-    `citation` recommends *other* works to cite alongside it.
+    """schema.org `citation`: CreativeWorks the provider recommends citing alongside the dataset, from
+    `relatedPublications`. Unlike `citeAs` (how to cite this dataset), these are other works.
 
-    Only "context" and "linked_dataset" entries are used: those describe a publication this
-    dataset was produced in the context of (DataCite's IsDocumentedBy/IsPartOf relation --
-    see get_related_identifiers in datacite_operations.py) -- i.e. something worth citing
-    alongside the dataset. "cited_by" entries run the other direction (other work that cites
-    *this* dataset) and so aren't a citation recommendation to make about this dataset's own
-    page.
+    Only "context" and "linked_dataset" entries (DataCite IsDocumentedBy/IsPartOf) are used; "cited_by" entries
+    cite this dataset, so aren't recommendations.
     """
 
     citations = []
@@ -158,8 +133,7 @@ def get_citations(base_meta):
         if not title:
             continue
 
-        # Google's Dataset guidelines expect `author` to be a Person or Organization, not a bare
-        # string. The form only collects one free-text name with no type, so Person is assumed.
+        # Google wants a Person/Organization; the form has one untyped name, so Person is assumed.
         author = r_data.get("publicationAuthor")
 
         citation = {
@@ -168,10 +142,7 @@ def get_citations(base_meta):
             "author": {"@type": "Person", "name": author} if author else None,
             "datePublished": r_data.get("publicationDateOfPublication"),
             "url": r_data.get("publicationLink"),
-            # Prefer the DOI (a stabler, more citable identifier than a plain link) when one's
-            # given -- same "https://doi.org/<doi>" form used for the dataset's own `identifier`
-            # in schema_org.py. Normalized first (projects/schema_models/doi.py), since the
-            # form accepts a bare DOI, "doi:..." or a resolver URL; anything else is left out.
+            # Prefer the normalized DOI URL (more stable than a link); non-DOI values are left out.
             "identifier": doi_url(r_data.get("publicationDoi")),
         }
         if r_data.get("publicationPublisher"):
@@ -182,10 +153,8 @@ def get_citations(base_meta):
 
 
 def format_citation_author(author):
-    """Format one author as "Last, First" -- the order Google Scholar's indexing guide asks
-    citation_author tags to use (https://scholar.google.com/intl/en/scholar/inclusion.html#indexing).
-    Falls back to whichever name part is present if the other is missing, and to "" (filtered
-    out by the caller) if neither is.
+    """One author as "Last, First" for citation_author, per Google Scholar. Falls back to whichever part exists, or
+    "" (filtered by the caller).
     """
 
     last_name = (author.get("last_name") or "").strip()
@@ -196,11 +165,8 @@ def format_citation_author(author):
 
 
 def format_citation_date(date_value):
-    """Reformat a stored ISO-ish date ("YYYY-MM-DD", optionally with a time component) into
-    the slash-separated "YYYY/MM/DD" form (or "YYYY/MM"/"YYYY" for a partial date) that Google
-    Scholar's citation_publication_date expects. A value that isn't recognizably ISO-formatted
-    is passed through unchanged rather than dropped -- a wrong-shaped date is still more useful
-    to Scholar than a missing one.
+    """Reformat an ISO-ish date as Scholar's "YYYY/MM/DD" (or "YYYY/MM"/"YYYY"). Unrecognized values pass through,
+    since a malformed date beats none.
     """
 
     if not date_value:
@@ -212,17 +178,11 @@ def format_citation_date(date_value):
 
 
 def get_citation_pdf_url(file_objs, project_id, request):
-    """The publication's PDF for Google Scholar's citation_pdf_url, only when it has exactly one.
+    """The publication's PDF for citation_pdf_url, only if there's exactly one (including entity-node files).
 
-    `file_objs` is get_unique_publication_file_objs' combined list, so a PDF attached to an entity node
-    counts too. citation_pdf_url claims the PDF is the article's full text, and nothing in the
-    metadata says which file that is. With several PDFs (papers, reports, supplements) any pick
-    could be wrong, so none is emitted; with one, it's the only candidate.
-
-    Scholar requires citation_pdf_url to resolve in the same subdirectory as the citing landing
-    page, which get_publication_file_url's `file_download` route guarantees -- the same route
-    `distribution`/`contentUrl` is built against, so the two always agree. That route serves PDFs
-    from the portal host itself even when a web mirror is configured (PublicationFileDownloadView).
+    citation_pdf_url claims the article's full text, and with several PDFs any pick could be wrong. The URL uses the
+    same route as `contentUrl`, which keeps it in the landing page's subdirectory (as Scholar requires) and serves
+    PDFs from the portal host even with a web mirror.
     """
 
     pdf_paths = []

@@ -37,8 +37,7 @@ def graph_license_of(project):
 
 @pytest.fixture
 def publications():
-    """test.project-1 (v2) has no license anywhere; test.project-2 is licensed; test.project-3's
-    label has no URL; test.project-9 is unpublished."""
+    """test.project-1 (v2): no license; -2: licensed; -3: unmapped label; -9: unpublished."""
     Publication.objects.create(project_id="test.project-1", version=2, value={}, tree=make_tree())
     Publication.objects.create(
         project_id="test.project-2",
@@ -73,17 +72,6 @@ def run(*args):
     out, err = StringIO(), StringIO()
     call_command("backfill_project_license", *args, stdout=out, stderr=err)
     return out.getvalue(), err.getvalue()
-
-
-@pytest.mark.parametrize("args", [(), ("test.project-1", "--all")])
-def test_requires_ids_or_all(args):
-    with pytest.raises(CommandError, match="either"):
-        run(*args)
-
-
-def test_unknown_or_unpublished_id_is_an_error(publications):
-    with pytest.raises(CommandError, match="test.project-404, test.project-9"):
-        run("test.project-1", "test.project-404", "test.project-9")
 
 
 def test_unmapped_default_license_is_an_error(publications):

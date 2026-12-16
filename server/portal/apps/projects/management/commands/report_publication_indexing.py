@@ -6,6 +6,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
+from portal.apps.projects.management.publications import add_publication_arguments, get_publications
 from portal.apps.projects.schema_models.license_urls import resolve_license_url
 from portal.apps.public_data.links import get_publication_origin
 from portal.apps.public_data.schema_org import (
@@ -13,37 +14,30 @@ from portal.apps.public_data.schema_org import (
     get_citation_context,
     get_unique_publication_file_objs,
 )
-from portal.apps.publications.models import Publication
 
 
 class Command(BaseCommand):
-    """Report published datasets that are missing from search, or whose landing page doesn't claim
-    Croissant conformance, and the command that fixes each. Changes nothing.
+    """Report published datasets missing from search or without a Croissant claim, and each fix. Changes nothing.
 
-    These problems are otherwise only logged as they happen: a first publish whose DOI never became
-    findable stays noindex and out of the sitemap, a publication whose metadata fails to build is
-    served without JSON-LD, and files without a checksum withhold `conformsTo`.
+    Otherwise these are only logged as they happen: a DOI that never became findable (noindex, out of the
+    sitemap), metadata that fails to build (no JSON-LD), and unhashed files (no `conformsTo`).
 
     Examples:
 
         Report every published publication:
-
         >>> ./manage.py report_publication_indexing
 
         Only those with a problem:
-
         >>> ./manage.py report_publication_indexing --problems-only
 
         Specific publications, treating any not indexable after 2 hours as stuck:
-
         >>> ./manage.py report_publication_indexing DRP-1149 DRP-1152 --stuck-hours 2
-
     """
 
     help = "Report published datasets missing from search or Croissant conformance, and how to fix each."
 
     def add_arguments(self, parser):
-        parser.add_argument("project_ids", nargs="*", help="Publication project ids (default: every one).")
+        add_publication_arguments(parser, require_selection=False)
         parser.add_argument("--problems-only", action="store_true", help="Only list publications with a problem.")
         parser.add_argument(
             "--stuck-hours",
@@ -53,15 +47,9 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
-        publications = Publication.objects.filter(is_published=True).order_by("project_id")
-        project_ids = options["project_ids"]
-        if project_ids:
-            publications = publications.filter(project_id__in=project_ids)
-            missing = sorted(set(project_ids) - set(publications.values_list("project_id", flat=True)))
-            if missing:
-                raise CommandError(f"No published publication found for: {', '.join(missing)}")
+        publications = get_publications(options, require_selection=False)
 
-        # Landing-page URLs are built outside a request here, which needs a configured origin.
+        # Building URLs outside a request needs a configured origin.
         try:
             get_publication_origin(None)
         except ValueError as e:

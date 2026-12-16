@@ -96,10 +96,8 @@ MIDDLEWARE = [
     "impersonate.middleware.ImpersonateMiddleware",
 ]
 
-# The checked-in workbench index.html is the dev template: with DEBUG off it includes "index.html",
-# the client build's output, which doesn't exist outside a built image. Tests render the index.j2
-# build template in its place instead, so the suite passes in a fresh checkout with index.html left
-# intact (public_data's tests also render the real index.html, with a stand-in for that output).
+# The workbench index.html includes the client build's "index.html" when DEBUG is off, which only exists in built
+# images, so tests render the index.j2 build template instead (public_data tests also render index.html with a stub).
 WORKBENCH_INDEX_TEMPLATE = "portal/apps/workbench/index.html"
 with open(os.path.join(BASE_DIR, "apps/workbench/templates/portal/apps/workbench/index.j2")) as f:
     WORKBENCH_INDEX_J2 = f.read()
@@ -109,8 +107,8 @@ TEMPLATES = [
         "BACKEND": "django.template.backends.django.DjangoTemplates",
         "DIRS": [os.path.join(BASE_DIR, "templates"), os.path.join(BASE_DIR, "../../client/dist")],
         "OPTIONS": {
-            # locmem first, so it wins over the app's own index.html. These replace APP_DIRS, which
-            # can't be combined with an explicit `loaders` list.
+            # locmem first, so it overrides the app's index.html; replaces APP_DIRS, which can't be combined with
+            # `loaders`.
             "loaders": [
                 ("django.template.loaders.locmem.Loader", {WORKBENCH_INDEX_TEMPLATE: WORKBENCH_INDEX_J2}),
                 "django.template.loaders.filesystem.Loader",
@@ -131,11 +129,8 @@ TEMPLATES = [
     },
 ]
 
-# SETTINGS_EXPORT, imported from settings_export.py at the top of this file, is the
-# same list settings.py exports. Without it (and the context processor above), every
-# `{{ settings.* }}` reference in a template (base.html's PORTAL_NAMESPACE,
-# PORTAL_ICON_FILENAME, PORTAL_CSS_FILENAMES, etc.) silently renders as an empty string
-# under test settings, since Django templates don't error on an undefined variable.
+# SETTINGS_EXPORT (imported above) matches settings.py's; without it, `{{ settings.* }}` in templates silently
+# renders empty under test settings.
 
 WSGI_APPLICATION = "portal.wsgi.application"
 
@@ -192,8 +187,7 @@ STATICFILES_FINDERS = [
     "django.contrib.staticfiles.finders.AppDirectoriesFinder",
 ]
 
-# In memory, so running manage.py with these settings doesn't leave an empty SQLite file
-# named "test" in the working directory. pytest-django's test database is in memory either way.
+# In memory, so manage.py with these settings doesn't create a "test" SQLite file.
 DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}
 
 # DATABASES = {
@@ -236,8 +230,7 @@ PORTAL_PROJECTS_PUBLISHED_WEB_BASE_URL = None
 
 PORTAL_PUBLICATION_PUBLISHER = None
 
-# On, as in DPMP, so the landing-page tests see the noindex app shell; the tests for portals that
-# leave it off override it.
+# On, as in DPMP; tests for other portals override it.
 PORTAL_NOINDEX_APP_SHELL = True
 
 PORTAL_PUBLICATION_LICENSE_URLS = {}
@@ -258,8 +251,8 @@ PORTAL_PUBLICATION_RANCH_SYSTEM_ID = ""
 
 PORTAL_PUBLICATION_DATACITE_SHOULDER = ""
 
-# A path, as on DPMP: landing pages are canonical under /published-datasets/ (get_landing_namespace),
-# on the request's own host. Tests for other portals override it.
+# A path, as on DPMP: landing pages canonical under /published-datasets/ on the request's host. Overridden for other
+# portals.
 PORTAL_PUBLICATION_DATACITE_URL_PREFIX = "/published-datasets"
 
 DATACITE_URL = "https://api.test.datacite.org/"

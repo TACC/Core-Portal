@@ -36,7 +36,7 @@ def mock_publish(mocker):
     return mocker.patch(f"{DIR}.publish_datacite_doi", return_value={"data": {}})
 
 
-# What publish_publication_doi would send with the `publish` event: the live version's metadata.
+# What publish_publication_doi sends with `publish`: the live version's metadata.
 LIVE_METADATA = {"titles": [{"title": "Live version"}], "url": "https://example.org/live"}
 
 
@@ -47,7 +47,7 @@ def mock_doi_update(mocker):
 
 @pytest.fixture(autouse=True)
 def mock_croissant(mocker):
-    """Patch the static croissant.json removal (on withdraw) and rewrite (on --restore), which call Tapis."""
+    """Patch croissant.json removal (withdraw) and rewrite (--restore), which call Tapis."""
     return SimpleNamespace(
         delete=mocker.patch(f"{DIR}.delete_publication_croissant_file", return_value=True),
         write=mocker.patch(f"{DIR}.write_publication_croissant_file", return_value="archive/x/croissant.json"),
@@ -114,7 +114,7 @@ def test_debug_skips_hiding(publications, mock_hide, settings):
 
 
 def test_doi_under_another_prefix_skips_hiding(publications, mock_hide, settings):
-    """pprd's copied data carries prod DOIs, which its test-API DataCite account can't update."""
+    """pprd's copied data has prod DOIs, which its DataCite account can't update."""
     settings.PORTAL_PUBLICATION_DATACITE_SHOULDER = "10.99999"
 
     out, _ = run("test.project-1")
@@ -149,9 +149,7 @@ def test_rejected_hide_still_withdraws_and_reports_failure(publications, mocker)
     assert [call.args[0] for call in mock_hide.call_args_list] == ["10.12345/aaaa", "10.12345/zzzz"]
 
 
-# ---------------------------------------------------------------------------
-# --restore
-# ---------------------------------------------------------------------------
+# --- --restore ---
 
 
 def test_restore_republishes_and_makes_doi_findable(publications, mock_hide, mock_publish):
@@ -182,8 +180,8 @@ def test_restore_of_published_publication_retries_the_publish(publications, mock
 
 
 def test_restore_sends_the_live_versions_metadata(publications, mock_publish, mock_doi_update):
-    """A republish's DOI still has the previous version's URL and metadata when
-    publish_publication_doi runs out of retries, so --restore sends the live version's."""
+    """If publish_publication_doi exhausted retries, the DOI has the old version's URL/metadata; --restore sends the
+    live version's."""
     run("--restore", "test.project-1")
 
     (publication,) = mock_doi_update.call_args.args
@@ -245,8 +243,7 @@ def is_indexable(project_id):
 
 
 def test_restore_marks_publication_indexable_once_doi_is_findable(publications, mock_publish):
-    """--restore is the remedy when publish_publication_doi runs out of retries, which leaves the page
-    noindex and out of the sitemap."""
+    """--restore fixes pages left noindex when publish_publication_doi exhausts its retries."""
     Publication.objects.filter(project_id="test.project-1").update(is_indexable=False)
 
     out, _ = run("--restore", "test.project-1")
@@ -265,15 +262,13 @@ def test_restore_without_datacite_call_marks_publication_indexable(publications,
 
 
 def test_withdraw_leaves_is_indexable_alone(publications, mock_hide):
-    """Withdrawal is governed by is_published; restoring must not have to re-derive indexability."""
+    """Withdrawal uses is_published only; restoring needn't re-derive indexability."""
     run("test.project-1")
 
     assert is_indexable("test.project-1")
 
 
-# ---------------------------------------------------------------------------
-# Static croissant.json
-# ---------------------------------------------------------------------------
+# --- Static croissant.json ---
 
 
 def test_withdraw_removes_croissant(publications, mock_hide, mock_croissant):

@@ -67,17 +67,6 @@ def run(*args):
     return out.getvalue(), err.getvalue()
 
 
-@pytest.mark.parametrize("args", [(), ("test.project-1", "--all")])
-def test_requires_ids_or_all(args):
-    with pytest.raises(CommandError, match="either"):
-        run(*args)
-
-
-def test_unknown_or_unpublished_id_is_an_error(publications):
-    with pytest.raises(CommandError, match="test.project-404, test.project-9"):
-        run("test.project-1", "test.project-404", "test.project-9")
-
-
 def test_all_updates_every_published_doi_and_skips_ones_without_a_doi(publications, mock_upsert):
     out, _ = run("--all")
 
@@ -88,7 +77,7 @@ def test_all_updates_every_published_doi_and_skips_ones_without_a_doi(publicatio
 
 
 def test_skips_doi_under_another_prefix(publications, mock_upsert, settings):
-    """pprd's copied data carries prod DOIs, which its test-API DataCite account can't update."""
+    """pprd's copied data has prod DOIs, which its DataCite account can't update."""
     settings.PORTAL_PUBLICATION_DATACITE_SHOULDER = "10.99999"
 
     out, _ = run("test.project-1")
@@ -190,8 +179,7 @@ def test_unmapped_license_is_sent_without_rights_list(publications, mock_upsert)
 
 
 def test_issued_date_falls_back_to_publication_created(publications, mock_upsert):
-    """A publication made before its date was stored in the tree keeps its first publish as its
-    Issued date, not today's."""
+    """Without a stored date, the Issued date is the first publish's, not today's."""
     created = datetime.datetime(2019, 3, 4, 5, 6, tzinfo=datetime.UTC)
     Publication.objects.filter(project_id="test.project-1").update(created=created)
 
@@ -211,9 +199,7 @@ def test_issued_date_prefers_the_stored_publication_date(publications, mock_upse
     assert mock_upsert.call_args.args[0]["dates"] == [{"date": "2020-01-02", "dateType": "Issued"}]
 
 
-# ---------------------------------------------------------------------------
-# Static croissant.json
-# ---------------------------------------------------------------------------
+# --- Static croissant.json ---
 
 
 def test_rewrites_croissant_for_every_published_publication_with_or_without_doi(

@@ -31,19 +31,17 @@ from portal.apps.publications.models import Publication
 from portal.apps.publications.utils import (
     get_archive_zip_path,
     get_landing_namespace,
+    get_published_system_id,
     get_published_workspace_id,
     get_publisher_name,
 )
 
 logger = logging.getLogger(__name__)
 
-# Published files are relayed to the client in chunks of this size rather than buffered whole
-# (tapipy's files.getContents returns the entire file as one bytes object), since a published
-# dataset's files can run to multiple GB.
+# Relay chunk size: files can be multiple GB, and tapipy's getContents would buffer the whole file.
 _FILE_STREAM_CHUNK_SIZE = 64 * 1024
 
-# The only types a relayed file is displayed inline as. Anything else -- HTML, SVG, XML -- could
-# run script on the portal's own origin, so it's sent as an application/octet-stream download.
+# Only these display inline; anything else (HTML, SVG, XML could run script on our origin) is an octet-stream download.
 _INLINE_FILE_CONTENT_TYPES = frozenset(
     {
         "application/pdf",
@@ -72,24 +70,19 @@ class IndexView(TemplateView):
             try:
                 pub = Publication.objects.get(project_id=project_id)
                 revision = kwargs.get("revision")
-                # A version newer than the current one was never published (a republish only
-                # becomes current once its files have transferred), so there's nothing to
-                # redirect it to.
+                # A newer version was never published (republishes become current after transfer).
                 if revision is not None and int(revision) > pub.version:
                     raise Http404(f"Publication {project_id} has no version {revision}")
                 if not pub.is_published:
-                    # Withdrawn: its DOI still resolves here (DataCite expects a tombstone page,
-                    # not a 404), so it renders noindex with no metadata, and out of the sitemap.
+                    # Withdrawn: the DOI still resolves here (DataCite expects a tombstone, not a 404), noindex.
                     logger.info(f"Publication {project_id} is unpublished; serving it without metadata.")
                     context["noindex_publication"] = True
                 elif not pub.is_indexable:
-                    # Mid first publish: its files or DOI don't resolve yet. Served like a withdrawn
-                    # one until publish_publication_doi marks it indexable.
+                    # Mid first publish: served like a withdrawn one until publish_publication_doi makes it indexable.
                     logger.info(f"Publication {project_id} isn't indexable yet; serving it without metadata.")
                     context["noindex_publication"] = True
                 else:
-                    # Publication only holds the current version, so an older `vN` link is 301'd to
-                    # it by get(). Logged, since it means a link to a superseded version is in use.
+                    # get() 301s older `vN` links to the current version; logged since a stale link is in use.
                     if revision is not None and int(revision) != pub.version:
                         logger.warning(
                             f"Publication {project_id} was requested at revision {revision}, but "
@@ -99,23 +92,26 @@ class IndexView(TemplateView):
                     context["schema_org_json"] = dumps_json_ld(schema_org_json)
                     context["citation_context"] = citation_context
                     context["publisher"] = get_publisher_name()
-                    # The JSON-LD's `url`, so canonical/og:url always match the structured data,
-                    # even when the request came in on another host or version.
+                    # The JSON-LD `url`, so canonical/og:url match it whatever the request's host or version.
                     context["canonical_url"] = schema_org_json.get("url")
+                    entity = citation_context["entities"][0]
+                    context.update(_get_page_meta(entity["title"], entity["description"]))
             except Publication.DoesNotExist:
-                # A landing-page URL naming no publication is a real 404, not a soft 404 (the app
-                # shell at 200), which Google asks sites to avoid.
+                # A real 404, not a soft 404 (app shell at 200), which Google discourages.
                 raise Http404(f"No publication found for project {project_id}")
             except Http404:
                 raise
             except Exception as e:
                 logger.exception(f"Failed to build meta tags for project {project_id}: {e}")
         elif self._is_catalog_page():
-            # Indexable even with nothing to list yet, since the sitemap always lists it.
+            # Indexable even when empty, since the sitemap always lists it.
             context["catalog_page"] = True
             context["catalog_datasets"] = _get_catalog_datasets(self.request)
             context["publisher"] = get_publisher_name()
             context["canonical_url"] = f"{get_publication_origin(self.request)}{self.request.path}"
+            context.update(
+                _get_page_meta("Published datasets", f"Browse the research datasets published by {_get_site_name()}.")
+            )
         context["setup_complete"] = (
             False if self.request.user.is_anonymous else self.request.user.profile.setup_complete
         )
@@ -126,12 +122,8 @@ class IndexView(TemplateView):
         context = self.get_context_data(**kwargs)
         canonical_url = context.get("canonical_url")
         if canonical_url:
-            # The landing page also answers at its trailing-slash form, at any other version's
-            # bare or `vN` form, and under the /public-data/ mount (portal/urls.py). Send those to
-            # the canonical path -- the current version's (see get_landing_page_path) -- with a 301
-            # so crawlers consolidate on one URL instead of seeing 200 duplicates. Only the path is
-            # changed: the host stays the request's own (see get_publication_origin for why the
-            # canonical host can differ from the one serving this request).
+            # 301 trailing-slash, other-version and /public-data/ forms to the canonical path so crawlers see one
+            # URL. Only the path changes; the host stays the request's (see get_publication_origin).
             canonical_path = urlsplit(canonical_url).path
             if request.path != canonical_path:
                 query = request.META.get("QUERY_STRING")
@@ -142,21 +134,30 @@ class IndexView(TemplateView):
         return super().dispatch(request, *args, **kwargs)
 
     def _is_catalog_page(self):
-        """Whether this is the published-datasets browse page: the root of the `publications` mount,
-        when that's the mount landing pages are canonical under (DPMP). It's the JSON-LD's
-        `includedInDataCatalog.url` (get_catalog_url), so it's indexable and lists every dataset.
-        Elsewhere -- the /public-data/ root, or a portal whose landing pages live under it -- the
-        root stays the app shell.
+        """Whether this is the catalog page: the `publications` mount root, when landing pages are canonical there
+        (DPMP). It's `includedInDataCatalog.url`, so it's indexable. Elsewhere the root is the app shell.
         """
 
         return get_landing_namespace() == "publications" and self.request.path == reverse("publications:index_fallback")
 
 
+def _get_site_name():
+    """The name landing and catalog pages carry: the publisher, else the portal namespace."""
+
+    return get_publisher_name() or settings.PORTAL_NAMESPACE
+
+
+def _get_page_meta(title, description):
+    """Context for a landing or catalog page's <title>, descriptions and og:site_name, which name the publisher."""
+
+    site_name = _get_site_name()
+    return {"site_name": site_name, "page_title": f"{title} | {site_name}", "page_description": description}
+
+
 def _get_catalog_datasets(request):
-    """Every published, indexable dataset's title and landing-page URL, newest first, for the catalog
-    page's server-rendered list (IndexView._is_catalog_page). The same publications the sitemap lists,
-    except that a publication whose metadata fails to build is still linked: its page is noindex, but
-    linking it does no harm. Reads only the title, not each publication's whole metadata.
+    """Title and URL of every published, indexable dataset, newest first, for the catalog page. Same set as the
+    sitemap, except publications with broken metadata are still linked (harmless; their pages are noindex).
+    Reads only titles.
     """
 
     publications = (
@@ -172,11 +173,8 @@ def _get_catalog_datasets(request):
 
 
 def _is_publication_file_path(pub, path):
-    """Whether `path` (relative to the published system) is a file this publication declares:
-    either a file object's own path, or a path inside a directory file object. Anything else --
-    files on the published system that were never associated with the publication, the
-    directory paths themselves, or `.`/`..`/empty segments that could resolve somewhere other
-    than they appear to -- is rejected.
+    """Whether `path` is a file this publication declares (a file object or a path inside a directory object).
+    Rejects undeclared files, directory paths themselves, and empty/`.`/`..` segments.
     """
 
     if any(segment in ("", ".", "..") for segment in path.split("/")):
@@ -190,30 +188,12 @@ def _is_publication_file_path(pub, path):
     return False
 
 
-def _get_published_system_id(project_id, version):
-    """Return the Tapis system a publication's current version was published to. Must match
-    publish_project (project_publish_operations.py): version 1 publishes to
-    `{prefix}.{project_id}`, every republish to its own `{prefix}.{project_id}v{version}` system.
-    Publication.version only moves to a version once publish_project_callback has its files in
-    place, so this always points at the files the landing page's metadata describes -- not
-    version 1's.
-    """
-
-    return f"{settings.PORTAL_PROJECTS_PUBLISHED_SYSTEM_PREFIX}.{get_published_workspace_id(project_id, version)}"
-
-
 def _stream_published_file(system, path):
-    """Relay one published file's bytes from the Tapis Files content endpoint as a streaming
-    response, so a crawler (Scholar, Croissant/Dataset Search consumers, link unfurlers) that
-    follows a published-file URL gets the file itself. Only used when the deployment has no
-    PORTAL_PROJECTS_PUBLISHED_WEB_BASE_URL mirror to redirect to instead (see
-    PublicationFileDownloadView) -- relaying a multi-GB file holds a uWSGI worker for the whole
-    download.
+    """Stream a published file from Tapis so crawlers get the file itself. Used only without a
+    PORTAL_PROJECTS_PUBLISHED_WEB_BASE_URL mirror, as it holds a uWSGI worker for the whole download.
 
-    The datafiles app's `download` operation (TapisFilesView) can't be reused for this: it
-    creates a Tapis postit link and returns it inside a JSON envelope for the SPA's own
-    JavaScript to follow, which a crawler never does. Uses the service account's token, the same
-    credentials TapisFilesView already falls back to for anonymous reads of published systems.
+    TapisFilesView's `download` returns a JSON-wrapped postit for the SPA, which crawlers can't follow. Uses the
+    service account, as TapisFilesView does for anonymous reads of published systems.
     """
 
     try:
@@ -229,8 +209,7 @@ def _stream_published_file(system, path):
 
     if not upstream.ok:
         upstream.close()
-        # 404 for a missing path, 400 for a directory (the content endpoint only serves
-        # directories as a zip on request) -- neither is a servable file.
+        # 404: missing path; 400: a directory. Neither is a servable file.
         if upstream.status_code in (400, 404):
             raise Http404(f"No published file at {system}/{path}")
         logger.error(f"Tapis returned {upstream.status_code} for published file {system}/{path}")
@@ -244,12 +223,11 @@ def _stream_published_file(system, path):
 
     file_name = posixpath.basename(path)
     content_type, _ = mimetypes.guess_type(file_name)
-    # A PDF or cover image renders in the browser/unfurler; any other type is downloaded instead.
     inline = content_type in _INLINE_FILE_CONTENT_TYPES
     response = StreamingHttpResponse(body(), content_type=content_type if inline else "application/octet-stream")
     response["Content-Disposition"] = content_disposition_header(not inline, file_name)
-    # Published files are author-supplied, so none may run script as the portal. Not for PDFs:
-    # browsers refuse to open a PDF in a sandboxed document, and its script runs in the viewer.
+    # Author-supplied files mustn't run script as the portal. PDFs are exempt: browsers won't open them sandboxed,
+    # and their script runs in the viewer.
     if content_type != "application/pdf":
         response["Content-Security-Policy"] = "sandbox"
     if upstream.headers.get("Content-Length"):
@@ -258,10 +236,8 @@ def _stream_published_file(system, path):
 
 
 class PublishedDatasetsMountMixin:
-    """301 a publication's file, cover image, ZIP or Croissant route under the other mount of
-    public_data/urls.py (portal/urls.py) to the same route under get_landing_namespace()'s, the one
-    the landing page links to, so crawlers don't see 200 duplicates -- as IndexView.get does for
-    the landing page itself. Keeps the query string.
+    """301 file, cover image, ZIP and Croissant routes from the other public_data mount to
+    get_landing_namespace()'s, as IndexView.get does for landing pages. Keeps the query string.
     """
 
     def dispatch(self, request, *args, **kwargs):
@@ -275,30 +251,16 @@ class PublishedDatasetsMountMixin:
 
 
 class PublicationFileDownloadView(PublishedDatasetsMountMixin, View):
-    """Serve one published file's bytes at a URL in the same directory as its publication's
-    landing page (public_data/urls.py's `file_download` pattern, under the bare project id --
-    see get_publication_file_url), rather than the datafiles app's generic
-    `/api/datafiles/tapis/download/...` route. Two reasons: Google Scholar requires citation_pdf_url
-    to resolve in the same subdirectory as the citing landing page, and every consumer of
-    citation_pdf_url/`contentUrl` expects the file itself -- see _stream_published_file's docstring
-    for why the generic route can't provide that. It always serves the publication's current
-    version's file.
+    """Serve a published file (current version) beside its landing page, since Scholar requires citation_pdf_url
+    in the landing page's subdirectory and consumers of citation_pdf_url/`contentUrl` expect the file itself (see
+    _stream_published_file).
 
-    When PORTAL_PROJECTS_PUBLISHED_WEB_BASE_URL is configured, this redirects (302) to the file
-    on that public web mirror (e.g. web.corral), which serves byte ranges and multi-GB files
-    directly -- the URL in citation_pdf_url/`contentUrl` stays in the landing page's directory
-    either way. Otherwise it falls back to relaying the bytes from Tapis.
+    With PORTAL_PROJECTS_PUBLISHED_WEB_BASE_URL, redirects (302) to the web mirror, which handles byte ranges and
+    large files; otherwise relays from Tapis. PDFs are always relayed: Scholar may not follow cross-host redirects,
+    and papers are small.
 
-    PDFs are always relayed, never redirected: citation_pdf_url points at a PDF, and Scholar
-    requires it in the landing page's subdirectory without saying whether it follows a
-    redirect to another host. Relaying keeps the PDF's bytes on the portal host. Publication PDFs
-    are papers, not multi-GB data, so holding a uWSGI worker for one is acceptable.
-
-    Only serves paths the publication itself declares (_is_publication_file_path), checked
-    before any redirect or Tapis call: without the check this route would relay (with the
-    service account's token) or point at any path on the published system -- including files
-    never associated with the publication -- and send every crawler-guessed URL onward. An
-    unpublished (withdrawn) publication serves no files at all.
+    Only declared paths are served (_is_publication_file_path), checked before any redirect or Tapis call, so the
+    route can't expose undeclared files or forward guessed URLs. Withdrawn publications serve nothing.
     """
 
     def get(self, request, project_id, path):
@@ -312,18 +274,15 @@ class PublicationFileDownloadView(PublishedDatasetsMountMixin, View):
             web_url = get_published_web_url(f"{get_published_workspace_id(project_id, pub.version)}/{path}")
             if web_url:
                 return HttpResponseRedirect(web_url)
-        return _stream_published_file(_get_published_system_id(project_id, pub.version), path)
+        # Publication.version only advances once the files are in place, so this system holds them.
+        return _stream_published_file(get_published_system_id(project_id, pub.version), path)
 
 
 class PublicationCoverImageView(PublishedDatasetsMountMixin, View):
-    """Serve a publication's cover image bytes, for og:image/twitter:image. The image lives on
-    the shared PORTAL_PROJECTS_PUBLISHED_ROOT_SYSTEM_NAME system (project_publish_operations.py's
-    _transfer_cover_image copies it there), not the per-project published system
-    PublicationFileDownloadView reads from, so it gets its own route. The path is read from the
-    stored publication rather than the URL, so this can't be used to read anything else off that
-    shared system. Redirects to the web mirror when one is configured, the same way
-    PublicationFileDownloadView does -- the root system's rootDir is the mirror's root. An
-    unpublished (withdrawn) publication has no cover image here.
+    """Serve the cover image for og:image/twitter:image. It lives on the shared
+    PORTAL_PROJECTS_PUBLISHED_ROOT_SYSTEM_NAME system, hence its own route; the path comes from the stored
+    publication, not the URL, so nothing else there is reachable. Redirects to the web mirror when configured
+    (rootDir is the mirror's root). Withdrawn publications have none.
     """
 
     def get(self, request, project_id):
@@ -339,11 +298,8 @@ class PublicationCoverImageView(PublishedDatasetsMountMixin, View):
 
 
 class PublicationArchiveView(PublishedDatasetsMountMixin, View):
-    """Redirect to the current version's whole-publication ZIP on the web mirror, for the landing
-    page's `distribution` entry for it (_get_archive_file_object). The ZIPs can run to tens of GB,
-    so they're never relayed through the portal: without a web mirror there's no ZIP here. Also
-    404s for an unpublished (withdrawn) publication, and until the ZIP's sha256 is stored -- it's
-    only written once the ZIP is complete, so a ZIP without one may be partial or missing.
+    """Redirect to the current version's ZIP on the web mirror (never relayed: tens of GB). 404s without a mirror,
+    for a withdrawn publication, or until its sha256 is stored (written only once the ZIP is complete).
     """
 
     def get(self, request, project_id):
@@ -359,19 +315,12 @@ class PublicationArchiveView(PublishedDatasetsMountMixin, View):
 
 
 class PublicationCroissantView(PublishedDatasetsMountMixin, View):
-    """Serve a publication's schema.org/Croissant JSON-LD -- the document its landing page embeds,
-    plus a cr:FileSet for each published directory (see _get_distribution) and every file past the
-    landing page's LANDING_PAGE_MAX_FILE_OBJECTS (see schema_org.py) -- on its own, as
-    application/ld+json with the Croissant 1.1 profile. Croissant tooling (mlcroissant, dataset
-    loaders) loads a dataset from a URL that returns the JSON-LD itself, not an HTML page with it
-    inside a <script> tag.
+    """Serve the Croissant JSON-LD as application/ld+json with the 1.1 profile: the landing page's document plus
+    directory FileSets and every file past LANDING_PAGE_MAX_FILE_OBJECTS. Croissant tools load JSON-LD from a URL,
+    not from HTML.
 
-    Served only for publications whose landing page carries the JSON-LD (published and indexable,
-    with metadata that builds -- as for IndexView and SitemapView) and whose JSON-LD claims
-    Croissant conformance (`conformsTo`; see get_schema_org_json for what withholds it, e.g. a
-    file without a checksum). Anything else 404s, and the landing page only links here when it's
-    served. Any origin may fetch it, since it describes a public dataset and browser-based dataset
-    tools load it cross-origin.
+    Served only when the landing page has JSON-LD (published, indexable, buildable) and it claims `conformsTo`;
+    otherwise 404, and the page doesn't link it. CORS is open: it describes a public dataset.
     """
 
     def get(self, request, project_id):
@@ -391,42 +340,32 @@ class PublicationCroissantView(PublishedDatasetsMountMixin, View):
 
 
 class PublicationSubpathNotFoundView(View):
-    """404 for a path under a publication's id that no route serves (public_data/urls.py's
-    `subpath_not_found`), rather than the client app's 200 shell from `index_fallback`."""
+    """404 for unrouted paths under a publication id, instead of the app shell's 200."""
 
     def get(self, request, *args, **kwargs):
         raise Http404(f"Nothing is published at {request.path}")
 
 
 class SitemapView(View):
-    """XML sitemap (https://www.sitemaps.org/protocol.html) of the published-dataset pages, as Google
-    Dataset Search recommends for a dataset repository: the catalog page (on DPMP) and every
-    publication whose landing page is indexable (sitemap.py's build_sitemap_entries). A publication
-    whose metadata fails to build renders noindex, so it's left out rather than submitted.
+    """XML sitemap of the catalog page (DPMP) and every indexable landing page, as Google Dataset Search
+    recommends. Broken-metadata publications render noindex, so they're omitted.
 
-    Hand-rolled rather than django.contrib.sitemaps, which builds every <loc> on one configured Site:
-    each <loc> here is get_landing_page_url's, the same URL the page claims as canonical and the DOI
-    resolves to.
+    Hand-rolled because django.contrib.sitemaps uses one Site; each <loc> here is get_landing_page_url's canonical
+    URL. Up to SITEMAP_MAX_URLS it's one <urlset>, else a <sitemapindex> of sitemap-N.xml files. With nothing to
+    list it 404s (an empty <urlset> is invalid).
 
-    Up to SITEMAP_MAX_URLS entries it's one <urlset>; past that, a <sitemapindex> of numbered files
-    (sitemap-1.xml, -2, ...) in the same directory, so the entry point never changes. With nothing to
-    list (a portal without the catalog page and with no publications) it 404s, as an empty <urlset>
-    is invalid.
-
-    The entries are cached for SITEMAP_CACHE_SECONDS per origin, so the index and its files are cut
-    from one list. The cache is skipped, not fatal, when it's unreachable or rejects the value.
+    Entries are cached per origin for SITEMAP_CACHE_SECONDS so the index and its files agree; cache failures are
+    skipped, not fatal.
     """
 
     def get(self, request, *args, page=None, **kwargs):
         entries = self._get_entries(request)
         if not entries:
-            # The protocol's schema requires at least one <url>, so an empty <urlset/> is invalid;
-            # with nothing to list, there's no sitemap.
             raise Http404("No published datasets to list.")
         return HttpResponse(render_sitemap(request, entries, page), content_type="application/xml")
 
     def _get_entries(self, request):
-        # v2: entries hold datetimes, not date strings.
+        # v2: entries hold datetimes.
         cache_key = f"public_data:sitemap_entries:v2:{get_publication_origin(request)}"
         try:
             entries = cache.get(cache_key)
