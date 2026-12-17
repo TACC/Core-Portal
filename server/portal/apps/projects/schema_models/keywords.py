@@ -1,8 +1,4 @@
-"""Keyword normalization shared by schema.org `keywords`, the keywords meta tag and DataCite `subjects`.
-
-Stored as a comma-separated string (free-text field) or a list (DPMP's "tags" field, whose entries may have stray
-whitespace).
-"""
+"""Keyword normalization shared by schema.org `keywords`, the keywords meta tag and DataCite `subjects`."""
 
 
 def normalize_keywords(keywords: str | list[str] | None) -> list[str]:

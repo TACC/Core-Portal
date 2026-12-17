@@ -41,9 +41,7 @@ from portal.libs.agave.utils import service_account, user_account
 
 logger = logging.getLogger(__name__)
 
-# The archive job hashes every published file on the storage system (no bytes pass through the portal) and writes
-# `sha256sum` output here, relative to PORTAL_PROJECTS_PUBLISHED_ROOT_SYSTEM_NAME. From app 0.0.3 it's written only
-# if every file hashed, so an existing manifest is complete.
+# `sha256sum` output from the archive job (app 0.0.3+ writes it only if every file hashed).
 _SHA256_MANIFEST_PATH = "archive/{workspace_id}/manifest-sha256.txt"
 
 # One `sha256sum` line: digest, space, mode flag (" " or "*"), path. GNU prefixes "\\" if it escaped the path.
@@ -139,9 +137,7 @@ def publish_project_callback(
     # Make system public for listing
     service_client.systems.shareSystemPublic(systemId=published_project_id)
 
-    # Files are in place, so the landing page and DOI can move to this version. Polls queued before this step
-    # existed (no `project_id`) were already switched by publish_project. The page becomes indexable once the DOI
-    # is findable (immediately under DEBUG, where DOIs stay drafts).
+    # Files are in place: switch to this version; indexable once the DOI is findable (at once under DEBUG).
     if project_id and _switch_publication_to_version(project_id, version, published_project_id):
         if settings.DEBUG:
             _mark_publication_indexable(project_id, version)
@@ -236,10 +232,8 @@ def _read_sha256_manifest(workspace_id):
 
 
 def _parse_columns_manifest(content, workspace_id):
-    """Map each CSV/TSV path to its columns (`[{"name": ...}]`, as FileObj.columns) from the columns manifest,
-    parsing headers as CSV or TSV by extension. Skips undecodable lines, other directories or types, headers with no
-    named column, and headers over MAX_STORED_COLUMNS.
-    """
+    """Map each CSV/TSV path to its columns (`[{"name": ...}]`) from the columns manifest. Skips bad lines,
+    other directories or types, unnamed headers and headers over MAX_STORED_COLUMNS."""
 
     prefix = f"{workspace_id}/"
     columns = {}
@@ -299,12 +293,8 @@ def _read_archive_checksum(workspace_id):
 
 @shared_task(bind=True, queue="default")
 def load_publication_file_checksums(self, project_id: str, version: int | None = None):
-    """Store each file's sha256 from the archive job's manifest on its file object (FileObj.sha256), as Croissant
-    requires per file. Files missing from the manifest stay unhashed, and the page omits conformsTo.
-
-    Also stores the ZIP's sha256 and size (archive_sha256/archive_size), which add it to `distribution`, and each
-    CSV/TSV's columns (FileObj.columns), which give it a `recordSet`.
-    """
+    """Store each file's sha256 (FileObj.sha256), the ZIP's sha256 and size, and each CSV/TSV's columns from
+    the archive job's manifests. Files missing from the manifest stay unhashed."""
 
     publication = Publication.objects.get(project_id=project_id)
     version = version or publication.version
@@ -367,11 +357,8 @@ def load_publication_file_checksums(self, project_id: str, version: int | None =
 
 
 def write_publication_croissant_file(publication):
-    """Write the publication's Croissant JSON-LD (as PublicationCroissantView serves it) beside its ZIP for the web
-    mirror. Returns the path, or None if skipped: not published and indexable, not Croissant-conformant, or no web
-    mirror (the same conditions as `subjectOf`). Raises on Tapis errors, and SchemaOrgValidationError when no
-    Dataset can be built.
-    """
+    """Write the publication's Croissant JSON-LD beside its ZIP for the web mirror. Returns the path, or None
+    if skipped (the same conditions as `subjectOf`)."""
 
     from portal.apps.public_data.schema_org import get_schema_org_json
 
@@ -483,12 +470,8 @@ def poll_publication_archive_job(self, job_uuid, project_id, version=None, attem
 
 @shared_task(bind=True, max_retries=5, queue="default")
 def submit_publication_archive_job(self, archive_project_id, project_id=None, version=None):
-    """Submit the archive job, then queue poll_publication_archive_job to load its checksums. Retried here (with
-    backoff) rather than in the callback, so a submit error doesn't re-run the callback's earlier steps.
-
-    Without `project_id`/`version` (polls queued before the checksum step existed) the job isn't polled; backfill
-    with compute_publication_checksums. Skipped when PORTAL_PUBLICATION_ARCHIVE_APP_ID is unset (local dev).
-    """
+    """Submit the archive job, then queue poll_publication_archive_job to load its checksums. Skipped when
+    PORTAL_PUBLICATION_ARCHIVE_APP_ID is unset (local dev)."""
 
     if not settings.PORTAL_PUBLICATION_ARCHIVE_APP_ID:
         logger.info(
@@ -588,9 +571,8 @@ def upload_metadata_file(project_id: str, project_json: str):
 
 def archive_publication_files(project_id: str, checksum_only: bool = False, hash_archive: bool = False):
     """
-    Run a Tapis job to create a ZIP archive of published files that includes metadata, plus sha512/sha256
-    manifests and the ZIP's sha256. `checksum_only` writes just the sha256 manifest (no ZIP or Ranch transfer) for
-    backfills; adding `hash_archive` also re-hashes the existing ZIP.
+    Run a Tapis job to create a ZIP archive of published files that includes metadata, plus checksum manifests.
+    `checksum_only` skips the ZIP and Ranch transfer; `hash_archive` also re-hashes the existing ZIP.
     """
 
     # checksumOnly needs app 0.0.3; older apps ignore it and re-run the full archive and Ranch transfer.
@@ -658,9 +640,7 @@ def publish_project(self, project_id: str, version: int | None = 1, reviewer: st
             published_project = ProjectMetadata.get_project_by_id(published_system_id)
 
             source_project = ProjectMetadata.get_project_by_id(source_project_id)
-            # Keep the first publish's date on every republish (for datePublished, citation and DataCite Issued);
-            # changes show in `version`/`dateModified`. Written into the tree for get_datacite_json. Older
-            # publications without it use their Publication row's `created`; a first publish uses its system's.
+            # Keep the first publish's date on every republish (older publications fall back to `created`).
             existing_publication = Publication.objects.filter(project_id=project_id).first()
             publication_date = (
                 source_project.value.get("publicationDate")
@@ -778,12 +758,8 @@ def get_publish_doi_update(publication: Publication) -> tuple[str | None, dict |
 
 @shared_task(bind=True, max_retries=5, queue="default")
 def publish_publication_doi(self, project_id: str, doi: str, version: int | None = None):
-    """Make the DOI findable, then mark the landing page indexable. Queued by publish_project_callback after the
-    transfer. Also moves the DOI URL to `version`'s page and sends its metadata, unless a newer version is live.
-    Retried with backoff; if retries run out, re-queue it.
-
-    A DOI outside this portal's prefix (e.g. prod's in pprd) is skipped and the page marked indexable, as under DEBUG.
-    """
+    """Make the DOI findable and point it at `version`'s page, then mark the page indexable. A DOI outside
+    this portal's prefix is skipped and the page marked indexable, as under DEBUG."""
 
     if not is_doi_under_shoulder(doi):
         logger.warning(

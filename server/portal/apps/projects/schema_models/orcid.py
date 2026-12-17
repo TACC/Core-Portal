@@ -1,9 +1,4 @@
-"""ORCID iD normalization shared by schema.org `creator.sameAs` and DataCite `nameIdentifiers`, so both emit the
-same canonical URL or both omit it.
-
-`orcid_id` comes unvalidated from TAS profiles (via get_project_user) or from AddOrcidModal (which allows a
-lowercase "x"); seen forms include bare iDs, orcid.org URLs and unhyphenated iDs.
-"""
+"""ORCID iD normalization shared by schema.org `creator.sameAs` and DataCite `nameIdentifiers`."""
 
 import re
 

@@ -15,12 +15,8 @@ from portal.apps.publications.utils import get_published_workspace_id
 class Command(BaseCommand):
     """Compute and store sha256 checksums for published files
 
-    New publishes do this automatically. This backfills publications archived before app 0.0.3 wrote manifests, or
-    whose manifest wasn't loaded.
-
-    By default each gets a checksum-only archive job (no ZIP or Ranch transfer; app 0.0.3+) whose manifest loads
-    when it ends; --load-only just loads an existing manifest. Either way the ZIP checksum and (0.0.4+) columns
-    manifest are loaded if present. --hash-archive also hashes the existing ZIP (reading it once more).
+    Backfills publications archived before app 0.0.3, via checksum-only archive jobs (--load-only loads existing
+    manifests).
 
     Examples:
 

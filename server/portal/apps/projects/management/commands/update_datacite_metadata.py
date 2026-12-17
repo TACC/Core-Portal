@@ -21,13 +21,8 @@ from portal.apps.publications.utils import get_stored_publication_date
 class Command(BaseCommand):
     """Re-send DataCite metadata for publications that already have a DOI
 
-    The payload is only sent on (re)publish, so older DOIs keep stale metadata (e.g. from before rightsList,
-    subjects, creator `name` and ORCIDs). This rebuilds it from each Publication as publish_publication_doi does and
-    updates the DOI in place, without changing its state or publicationYear, merged with DataCite's copy so
-    metadata the publication lacks (e.g. a pre-portal DOI's subjects/ORCIDs) is kept.
-
-    Also rewrites each static croissant.json, DOI or not. --dry-run writes nothing. DOIs outside this portal's
-    prefix (e.g. prod's in pprd) are skipped.
+    Rebuilds each payload as publish_publication_doi does, merged with DataCite's copy, and rewrites croissant.json.
+    DOIs outside this portal's prefix are skipped.
 
     Examples:
 

@@ -1,9 +1,5 @@
-"""Normalization of related-publication DOIs, shared by schema.org `citation.identifier` and DataCite
-`relatedIdentifiers`.
-
-The form takes free text: "10.1234/abc", "doi:10.1234/abc" or a resolver URL. Used as-is, a URL became
-"https://doi.org/https://doi.org/..." in JSON-LD and a non-DOI `relatedIdentifier` in DataCite.
-"""
+"""Related-publication DOI normalization shared by schema.org `citation.identifier` and DataCite
+`relatedIdentifiers`."""
 
 import re
 from urllib.parse import unquote

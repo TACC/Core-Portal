@@ -99,10 +99,8 @@ def _get_bibtex_key(base_meta, project_id):
 
 
 def get_bibtex_citation(base_meta, doi, project_id, version, request):
-    """BibTeX @misc entry (as DataCite exports datasets) for Croissant's `citeAs`, with the APA citation's parts:
-    "Family, Given" authors joined by "and", title, publisher, year, and the DOI or else the landing page URL.
-    Missing parts are omitted.
-    """
+    """BibTeX @misc entry (as DataCite exports datasets) for Croissant's `citeAs`, from the APA citation's
+    parts. Missing parts are omitted."""
 
     authors = [_bibtex_value(format_citation_author(author)) for author in _get_cited_authors(base_meta)]
     fields = [
@@ -118,12 +116,8 @@ def get_bibtex_citation(base_meta, doi, project_id, version, request):
 
 
 def get_citations(base_meta):
-    """schema.org `citation`: CreativeWorks the provider recommends citing alongside the dataset, from
-    `relatedPublications`. Unlike `citeAs` (how to cite this dataset), these are other works.
-
-    Only "context" and "linked_dataset" entries (DataCite IsDocumentedBy/IsPartOf) are used; "cited_by" entries
-    cite this dataset, so aren't recommendations.
-    """
+    """schema.org `citation`: other works to cite alongside the dataset, from "context" and "linked_dataset"
+    `relatedPublications`."""
 
     citations = []
     for r_data in base_meta.get("relatedPublications", []):
@@ -178,12 +172,7 @@ def format_citation_date(date_value):
 
 
 def get_citation_pdf_url(file_objs, project_id, request):
-    """The publication's PDF for citation_pdf_url, only if there's exactly one (including entity-node files).
-
-    citation_pdf_url claims the article's full text, and with several PDFs any pick could be wrong. The URL uses the
-    same route as `contentUrl`, which keeps it in the landing page's subdirectory (as Scholar requires) and serves
-    PDFs from the portal host even with a web mirror.
-    """
+    """The publication's PDF for citation_pdf_url, only if there's exactly one (including entity-node files)."""
 
     pdf_paths = []
     for file_obj in file_objs:

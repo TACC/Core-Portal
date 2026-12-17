@@ -235,9 +235,7 @@ _PORTAL_PROJECTS_ROOT_REVIEW_SYSTEM_NAME = "cep.project.review"
 _PORTAL_PROJECTS_PUBLISHED_SYSTEM_PREFIX = "cep.project.published"
 _PORTAL_PROJECTS_PUBLISHED_ROOT_DIR = "/corral/tacc/aci/CEP/projects/published"
 _PORTAL_PROJECTS_PUBLISHED_ROOT_SYSTEM_NAME = "cep.project.published"
-# Public HTTP mirror of _PORTAL_PROJECTS_PUBLISHED_ROOT_DIR. When set, published file and cover-image URLs redirect
-# here instead of streaming through Tapis/uWSGI. None streams from Tapis (fine locally, slow for large files), and
-# landing pages then list no ZIP (`archive.zip` 404s) or folders.
+# Public HTTP mirror of _PORTAL_PROJECTS_PUBLISHED_ROOT_DIR; None streams from Tapis and lists no ZIP or folders.
 # e.g. "https://web.corral.tacc.utexas.edu/digitalporousmedia"
 _PORTAL_PROJECTS_PUBLISHED_WEB_BASE_URL = None
 

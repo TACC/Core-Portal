@@ -31,17 +31,8 @@ def _license_of(value):
 class Command(BaseCommand):
     """Backfill a license on published projects that have none
 
-    Croissant requires `license` as a deed URL, so without one a publication loses `license`, `conformsTo` and its
-    static croissant.json. Projects published before licenses were required may lack one.
-
-    Missing means absent from `value` (JSON-LD) or the tree root (search index). The license used is the other
-    copy's, else the source project's (if it resolves to a URL), else --license (default "ODC-BY 1.0"). It's written
-    to every copy lacking one (Publication value and tree, live published-system metadata and graph, source
-    project), never overwriting. A label with no deed URL isn't changed but reported, for
-    PORTAL_PUBLICATION_LICENSE_URLS.
-
-    Updated publications are reindexed and their croissant.json rewrite queued. Run update_datacite_metadata
-    afterwards to send rightsList.
+    Copies the license between copies, else uses --license (default "ODC-BY 1.0"); never overwrites. Run
+    update_datacite_metadata afterwards to send rightsList.
 
     Examples:
 
