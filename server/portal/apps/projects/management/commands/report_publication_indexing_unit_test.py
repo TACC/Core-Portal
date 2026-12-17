@@ -85,7 +85,7 @@ def test_reports_a_first_publish_stuck_past_the_limit():
     output = run()
 
     assert "Not indexable" in output
-    assert "`withdraw_publication --restore test.project-1`" in output
+    assert "re-queue publish_publication_doi" in output
 
 
 def test_a_first_publish_within_the_limit_is_ok():

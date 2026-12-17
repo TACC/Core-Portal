@@ -77,7 +77,7 @@ def get_publication_problems(publication, stuck_before):
         if publication.last_updated and publication.last_updated < stuck_before:
             return [
                 "Not indexable: its first publish never finished (files still transferring, or the DOI never "
-                f"became findable). Check the publish logs, then run `withdraw_publication --restore {project_id}`."
+                "became findable). Check the publish logs, then re-queue publish_publication_doi for it."
             ]
         return []
 

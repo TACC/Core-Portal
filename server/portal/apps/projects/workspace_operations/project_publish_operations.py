@@ -780,7 +780,7 @@ def get_publish_doi_update(publication: Publication) -> tuple[str | None, dict |
 def publish_publication_doi(self, project_id: str, doi: str, version: int | None = None):
     """Make the DOI findable, then mark the landing page indexable. Queued by publish_project_callback after the
     transfer. Also moves the DOI URL to `version`'s page and sends its metadata, unless a newer version is live.
-    Retried with backoff; if retries run out, `withdraw_publication --restore` does the same.
+    Retried with backoff; if retries run out, re-queue it.
 
     A DOI outside this portal's prefix (e.g. prod's in pprd) is skipped and the page marked indexable, as under DEBUG.
     """
@@ -806,7 +806,7 @@ def publish_publication_doi(self, project_id: str, doi: str, version: int | None
     except Exception as e:
         logger.error(
             f"Error publishing DataCite DOI {doi} for project {project_id} (attempt {self.request.retries + 1} of "
-            f"{self.max_retries + 1}): {e}. If retries run out, run `withdraw_publication --restore {project_id}`."
+            f"{self.max_retries + 1}): {e}. If retries run out, re-queue publish_publication_doi for it."
         )
         raise self.retry(exc=e, countdown=60 * 2**self.request.retries)
     logger.info(f"DataCite DOI {doi} for project {project_id} is now findable.")
@@ -841,7 +841,7 @@ def _queue_publish_publication_doi(project_id: str, version: int | None = None):
     if not doi:
         logger.error(
             f"Not making a DOI findable for project {project_id}: no published publication with a DOI. "
-            f"If it should be findable, run `withdraw_publication --restore {project_id}`."
+            "If it should be findable, re-queue publish_publication_doi for it."
         )
         return
     publish_publication_doi.apply_async(args=[project_id, doi], kwargs={"version": version})

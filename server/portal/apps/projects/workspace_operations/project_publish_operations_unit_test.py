@@ -300,7 +300,7 @@ def test_publish_project_callback_never_makes_doi_findable_without_published_pub
     publish_project_callback("review-1", "published-1", "archive-1", project_id="test.project-1", version=1)
 
     mock_publish_doi.assert_not_called()
-    assert "withdraw_publication --restore test.project-1" in caplog.text
+    assert "re-queue publish_publication_doi" in caplog.text
 
 
 def test_publish_project_callback_for_a_superseded_version_leaves_doi_alone_but_archives(mocker, settings):
@@ -1108,7 +1108,7 @@ def test_publish_publication_doi_retries_with_backoff_and_logs_remedy(mocker):
         publish_publication_doi("test.project-1", "10.5555/minted-doi")
 
     mock_retry.assert_called_once_with(exc=error, countdown=60)
-    assert "withdraw_publication --restore test.project-1" in mock_logger.error.call_args.args[0]
+    assert "re-queue publish_publication_doi" in mock_logger.error.call_args.args[0]
 
 
 def test_record_minted_doi_logs_instead_of_raising(mocker, caplog):
