@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * task/WC-494: File, ZIP, cover-image and `croissant.json` routes (#1375)
 * task/WC-494: File checksums and CSV/TSV columns from the archive job (#1375)
 * task/WC-494: Commands to backfill checksums and licenses and update DataCite (#1375)
+* task/WC-494: `withdraw_publication` command to withdraw or restore a publication and hide its DOI (#1375)
 
 ### Changed
 * task/WC-494: DataCite metadata is kernel-4 with rights, ORCIDs, subjects and language, merged with the registered copy; each DOI resolves to its landing page's canonical URL, and a first publish stays noindex until its DOI is findable. Without an absolute `_PORTAL_PUBLICATION_DATACITE_URL_PREFIX`, minting needs `_VANITY_BASE_URL` (#1375)

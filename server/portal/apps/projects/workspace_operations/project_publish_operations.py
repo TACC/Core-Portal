@@ -782,7 +782,7 @@ def publish_publication_doi(self, project_id: str, doi: str, version: int | None
     except Exception as e:
         logger.error(
             f"Error publishing DataCite DOI {doi} for project {project_id} (attempt {self.request.retries + 1} of "
-            f"{self.max_retries + 1}): {e}. If retries run out, re-queue publish_publication_doi for it."
+            f"{self.max_retries + 1}): {e}. If retries run out, run `withdraw_publication --restore {project_id}`."
         )
         raise self.retry(exc=e, countdown=60 * 2**self.request.retries)
     logger.info(f"DataCite DOI {doi} for project {project_id} is now findable.")
@@ -817,7 +817,7 @@ def _queue_publish_publication_doi(project_id: str, version: int | None = None):
     if not doi:
         logger.error(
             f"Not making a DOI findable for project {project_id}: no published publication with a DOI. "
-            "If it should be findable, re-queue publish_publication_doi for it."
+            f"If it should be findable, run `withdraw_publication --restore {project_id}`."
         )
         return
     publish_publication_doi.apply_async(args=[project_id, doi], kwargs={"version": version})
