@@ -668,6 +668,21 @@ def test_get_datacite_json_related_software_included_when_complete():
 
 @DATACITE_SETTINGS
 @pytest.mark.django_db
+@pytest.mark.parametrize("link", ["10.1234/abc", "doi:10.1234/abc", "https://doi.org/10.1234/abc"])
+def test_get_datacite_json_related_dataset_and_software_dois_are_typed_doi(link):
+    base_meta = minimal_base_meta(
+        relatedDatasets=[{"datasetTitle": "D", "datasetDescription": "desc", "datasetLink": link}],
+        relatedSoftware=[{"softwareTitle": "S", "softwareDescription": "desc", "softwareLink": link}],
+    )
+    result = get_datacite_json(make_pub_graph(base_meta), "test.project-1")
+    assert (
+        result["relatedIdentifiers"]
+        == [{"relationType": "References", "relatedIdentifier": "10.1234/abc", "relatedIdentifierType": "DOI"}] * 2
+    )
+
+
+@DATACITE_SETTINGS
+@pytest.mark.django_db
 def test_get_datacite_json_related_software_skipped_when_incomplete():
     base_meta = minimal_base_meta(relatedSoftware=[{"softwareTitle": "Missing fields"}])
     result = get_datacite_json(make_pub_graph(base_meta), "test.project-1")

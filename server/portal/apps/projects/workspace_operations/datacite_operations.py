@@ -149,6 +149,13 @@ def get_datacite_url(project_id: str, version: int | None = None):
     return f"{origin}{get_landing_page_path(project_id, version)}"
 
 
+def _link_identifier(link):
+    """A related link as a bare DOI of type "DOI" when it is one, else as a URL."""
+
+    doi = normalize_doi(link)
+    return {"relatedIdentifier": doi or link, "relatedIdentifierType": "DOI" if doi else "URL"}
+
+
 def get_datacite_json(pub_graph: nx.DiGraph, project_id: str, version: int | None = None):
     """
     Generate datacite payload for a publishable entity. `pub_graph` is the
@@ -264,19 +271,11 @@ def get_datacite_json(pub_graph: nx.DiGraph, project_id: str, version: int | Non
 
     # DataCite 422s on an empty relatedIdentifier, so blank links are skipped.
     datacite_json["relatedIdentifiers"] = []
-    for r_data in base_meta.get("relatedDatasets", []):
-        link = (r_data.get("datasetLink") or "").strip()
-        if {"datasetTitle", "datasetDescription"} <= r_data.keys() and link:
-            datacite_json["relatedIdentifiers"].append(
-                {"relationType": "References", "relatedIdentifier": link, "relatedIdentifierType": "URL"}
-            )
-
-    for r_data in base_meta.get("relatedSoftware", []):
-        link = (r_data.get("softwareLink") or "").strip()
-        if {"softwareTitle", "softwareDescription"} <= r_data.keys() and link:
-            datacite_json["relatedIdentifiers"].append(
-                {"relationType": "References", "relatedIdentifier": link, "relatedIdentifierType": "URL"}
-            )
+    for key, kind in (("relatedDatasets", "dataset"), ("relatedSoftware", "software")):
+        for r_data in base_meta.get(key, []):
+            link = (r_data.get(f"{kind}Link") or "").strip()
+            if {f"{kind}Title", f"{kind}Description"} <= r_data.keys() and link:
+                datacite_json["relatedIdentifiers"].append({"relationType": "References", **_link_identifier(link)})
 
     relation_mapping = {
         "linked_dataset": "IsPartOf",
