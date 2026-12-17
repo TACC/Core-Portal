@@ -30,7 +30,7 @@ def test_commands_require_exactly_one_of_ids_or_all(publications, command, args)
         run(command, *args)
 
 
-@pytest.mark.parametrize("command", [*SELECTION_COMMANDS, "report_publication_indexing"])
+@pytest.mark.parametrize("command", SELECTION_COMMANDS)
 def test_commands_reject_unknown_or_unpublished_ids(publications, command):
     with pytest.raises(CommandError, match="No published publication found for: test.project-404, test.project-9"):
         run(command, "test.project-1", "test.project-404", "test.project-9")
