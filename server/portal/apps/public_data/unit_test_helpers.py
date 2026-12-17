@@ -169,7 +169,8 @@ def _create_publications(count):
 
 def _sitemap_locs(response):
     root = ElementTree.fromstring(response.content)
-    return [element.findtext("sm:loc", namespaces=SITEMAP_NS) for element in root.findall("sm:url", SITEMAP_NS)]
+    child = "sm:url" if root.tag == f"{{{SITEMAP_NS['sm']}}}urlset" else "sm:sitemap"
+    return [element.findtext("sm:loc", namespaces=SITEMAP_NS) for element in root.findall(child, SITEMAP_NS)]
 
 
 CATALOG_PATH = "/published-datasets/"

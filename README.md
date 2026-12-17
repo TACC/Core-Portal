@@ -340,7 +340,7 @@ We use a modifed version of [GitFlow](https://datasift.github.io/gitflow/Introdu
 
 ### Published Dataset Landing Pages and Sitemap
 
-When `_PORTAL_PUBLICATION_DATACITE_URL_PREFIX` points at `/published-datasets`, published datasets get server-rendered landing pages at `/published-datasets/<published system id>` and a sitemap at `/published-datasets/sitemap.xml`. Other portals keep their landing pages under `/public-data/`. Camino doesn't route `/published-datasets` to the portal, so the deployment needs an nginx location, like DPMP's `publications.location.conf` in [Core Portal Deployments]:
+When `_PORTAL_PUBLICATION_DATACITE_URL_PREFIX` points at `/published-datasets`, published datasets get server-rendered landing pages at `/published-datasets/<published system id>` and a sitemap at `/published-datasets/sitemap.xml` (a sitemap index past 50,000). Other portals keep their landing pages under `/public-data/`. Camino doesn't route `/published-datasets` to the portal, so the deployment needs an nginx location, like DPMP's `publications.location.conf` in [Core Portal Deployments]:
 
 ```nginx
 location ~ ^/published-datasets {
