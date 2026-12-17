@@ -365,6 +365,8 @@ The deployment also needs:
 
 Landing pages carry Google Scholar's `citation_*` tags, but Scholar may not index datasets; Google Dataset Search is the main target.
 
+`manage.py report_publication_indexing --problems-only` lists datasets missing from search or Croissant conformance.
+
 #### Best Practices
 
 Sign your commits ([see this link](https://help.github.com/en/github/authenticating-to-github/managing-commit-signature-verification) for help)
