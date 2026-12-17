@@ -1050,6 +1050,7 @@ def test_get_citation_context(rf, settings, publication):
     assert entity["citation_authors"] == [{"name": "Lovelace, Ada", "institution": "Test University"}]
     assert entity["citation_date"] == "2024/05/01"
     assert entity["abstract_url"] == schema_org_json["url"]
+    assert citation_meta["cover_image_url"] is None  # PORTAL_PROJECTS_PUBLISHED_ROOT_SYSTEM_NAME unset
 
 
 def test_get_citation_context_normalizes_doi(rf, publication):
@@ -1121,13 +1122,14 @@ def test_get_citation_context_trims_keywords_in_json_ld_and_meta_tag(rf, setting
     assert citation_meta["keywords"] == "one, two, three"
 
 
-def test_get_citation_context_image_when_configured(rf, settings, publication):
+def test_get_citation_context_cover_image_url_when_configured(rf, settings, publication):
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     settings.PORTAL_PROJECTS_PUBLISHED_ROOT_SYSTEM_NAME = "root.system"
     request = make_request(rf)
 
-    _, schema_org_json, _ = get_citation_context(publication, request)
+    citation_meta, schema_org_json, _ = get_citation_context(publication, request)
     cover_image_url = "http://testserver/published-datasets/test.project.published.test.project-1/cover-image"
+    assert citation_meta["cover_image_url"] == cover_image_url
     assert schema_org_json["image"] == cover_image_url
 
 
@@ -1137,7 +1139,8 @@ def test_get_citation_context_no_image_without_cover_image(rf, settings, publica
     publication.value = {**publication.value, "coverImage": None}
     request = make_request(rf)
 
-    _, schema_org_json, _ = get_citation_context(publication, request)
+    citation_meta, schema_org_json, _ = get_citation_context(publication, request)
+    assert citation_meta["cover_image_url"] is None
     assert "image" not in schema_org_json
 
 

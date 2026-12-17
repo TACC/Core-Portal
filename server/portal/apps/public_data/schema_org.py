@@ -527,6 +527,8 @@ def get_citation_context(pub, request):
 
     citation_meta = {}
     citation_meta["keywords"] = ", ".join(normalize_keywords(base_meta.get("keywords")))
+    # Page-level og:image/twitter:image, reusing the JSON-LD `image` so they can't disagree.
+    citation_meta["cover_image_url"] = schema_org_json.get("image")
     # Linked whenever croissant.json conforms (otherwise it 404s), even if the page's trimmed copy doesn't.
     if croissant_conforms:
         citation_meta["croissant_url"] = get_croissant_url(pub.project_id, request)
