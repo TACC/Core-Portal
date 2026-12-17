@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * task/WC-494: SEO and discoverability for published datasets: server-rendered landing pages with schema.org/Croissant 1.1 JSON-LD and Google Scholar and Dublin Core tags (#1375)
 * task/WC-494: Open Graph and Twitter Card tags on landing pages (#1375)
 * task/WC-494: A sitemap of published datasets (#1375)
+* task/WC-494: System checks `public_data.W001`–`W004` and `I001` for `/published-datasets/` portals (#1375)
 * task/WC-494: File, ZIP, cover-image and `croissant.json` routes (#1375)
 * task/WC-494: File checksums and CSV/TSV columns from the archive job (#1375)
 * task/WC-494: `report_publication_indexing` command listing datasets missing from search or Croissant conformance (#1375)
