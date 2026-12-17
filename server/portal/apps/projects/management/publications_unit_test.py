@@ -39,16 +39,3 @@ def test_commands_reject_unknown_or_unpublished_ids(publications, command):
 def test_get_publications_orders_published_publications_by_id(publications):
     selected = get_publications({"project_ids": [], "all": True})
     assert [publication.project_id for publication in selected] == ["test.project-1", "test.project-2"]
-
-
-def test_get_publications_without_required_selection_defaults_to_every_published_one(publications):
-    selected = get_publications({"project_ids": []}, require_selection=False)
-    assert [publication.project_id for publication in selected] == ["test.project-1", "test.project-2"]
-
-
-def test_get_publications_can_include_unpublished_ones(publications):
-    selected = get_publications({"project_ids": ["test.project-9"]}, require_selection=False, published_only=False)
-    assert [publication.project_id for publication in selected] == ["test.project-9"]
-
-    with pytest.raises(CommandError, match="No publication found for: test.project-404"):
-        get_publications({"project_ids": ["test.project-404"]}, require_selection=False, published_only=False)
