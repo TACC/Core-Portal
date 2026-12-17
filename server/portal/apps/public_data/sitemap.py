@@ -2,7 +2,6 @@
 
 import logging
 
-from django.core.cache import cache
 from django.http import Http404
 from django.urls import reverse
 from django.utils.html import escape
@@ -16,9 +15,6 @@ logger = logging.getLogger(__name__)
 
 # Sitemap entry cache lifetime; publishes and withdrawals appear within it.
 SITEMAP_CACHE_SECONDS = 5 * 60
-
-# Per-publication cache of whether metadata builds, so rebuilds only build changed ones.
-METADATA_BUILDS_CACHE_SECONDS = 24 * 60 * 60
 
 # The protocol's per-file URL limit (and sitemaps per index); beyond it, an index of numbered files is served.
 SITEMAP_MAX_URLS = 50_000
@@ -34,57 +30,20 @@ def build_sitemap_entries(request):
         # No <lastmod>: withdrawals change it but aren't recorded.
         entries.append((escape(get_catalog_url(request)), None))
 
-    publications = list(
-        Publication.objects.filter(is_published=True, is_indexable=True)
-        .order_by("project_id")
-        .only("project_id", "version", "created", "last_updated")
-    )
-    builds = _get_metadata_builds(publications, request)
+    publications = Publication.objects.filter(is_published=True, is_indexable=True).order_by("project_id")
     for pub in publications:
-        if builds[pub.project_id]:
-            loc = escape(get_landing_page_url(pub.project_id, pub.version, request))
-            entries.append((loc, pub.last_updated or pub.created))
-    return entries
-
-
-def _metadata_builds_key(pub):
-    stamp = (pub.last_updated or pub.created).timestamp()
-    return f"public_data:metadata_builds:{pub.project_id}:{pub.version}:{stamp}"
-
-
-def _get_metadata_builds(publications, request):
-    """{project_id: whether metadata builds}, cached per publication; works uncached if the cache is down."""
-
-    keys = {pub.project_id: _metadata_builds_key(pub) for pub in publications}
-    try:
-        cached = cache.get_many(list(keys.values()))
-    except Exception:
-        logger.warning("Sitemap metadata cache read failed; building every publication's metadata.", exc_info=True)
-        cached = {}
-
-    builds = {project_id: cached[key] for project_id, key in keys.items() if key in cached}
-    uncached = [project_id for project_id in keys if project_id not in builds]
-    built = {}
-    for pub in Publication.objects.filter(project_id__in=uncached).order_by("project_id"):
         try:
             get_citation_context(pub, request)
-            builds[pub.project_id] = True
         except Exception:
             logger.exception(
                 f"Sitemap omitted publication {pub.project_id}: its landing-page metadata failed "
                 "to build, so the page renders noindex with no JSON-LD. Fix the publication's "
                 "metadata to restore it to search."
             )
-            builds[pub.project_id] = False
-        built[keys[pub.project_id]] = builds[pub.project_id]
-
-    if built:
-        try:
-            cache.set_many(built, METADATA_BUILDS_CACHE_SECONDS)
-        except Exception:
-            logger.warning("Sitemap metadata cache write failed.", exc_info=True)
-    # Withdrawn between the two queries: not listed.
-    return {project_id: builds.get(project_id, False) for project_id in keys}
+            continue
+        loc = escape(get_landing_page_url(pub.project_id, pub.version, request))
+        entries.append((loc, pub.last_updated or pub.created))
+    return entries
 
 
 def render_sitemap(request, entries, page=None):
