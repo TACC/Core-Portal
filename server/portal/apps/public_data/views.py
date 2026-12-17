@@ -316,11 +316,11 @@ class PublicationSubpathNotFoundView(View):
 class SitemapView(View):
     """XML sitemap of the catalog page and every indexable landing page, with canonical URLs per origin."""
 
-    def get(self, request, *args, page=None, **kwargs):
+    def get(self, request, *args, **kwargs):
         entries = self._get_entries(request)
         if not entries:
             raise Http404("No published datasets to list.")
-        return HttpResponse(render_sitemap(request, entries, page), content_type="application/xml")
+        return HttpResponse(render_sitemap(entries), content_type="application/xml")
 
     def _get_entries(self, request):
         # v2: entries hold datetimes.

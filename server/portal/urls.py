@@ -102,8 +102,6 @@ urlpatterns = [
     # Not /sitemap.xml (Core-CMS's); beside the landing pages, per the protocol's same-path rule. Before the
     # published-datasets/ include, whose index_fallback would swallow it.
     path("published-datasets/sitemap.xml", SitemapView.as_view(), name="sitemap"),
-    # Numbered files listed by the <sitemapindex> when there are too many publications for one file.
-    path("published-datasets/sitemap-<int:page>.xml", SitemapView.as_view(), name="sitemap_page"),
     path("published-datasets/", include("portal.apps.public_data.urls", namespace="publications")),
     path("request-access/", include("portal.apps.request_access.urls", namespace="request_access")),
     path("user-news/", include("portal.apps.news.urls", namespace="news")),
