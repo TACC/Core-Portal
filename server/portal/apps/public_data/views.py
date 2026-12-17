@@ -92,7 +92,7 @@ class IndexView(TemplateView):
                     context["schema_org_json"] = dumps_json_ld(schema_org_json)
                     context["citation_context"] = citation_context
                     context["publisher"] = get_publisher_name()
-                    # The JSON-LD `url`, so the canonical URL matches it whatever the request's host or version.
+                    # The JSON-LD `url`, so canonical/og:url match it whatever the request's host or version.
                     context["canonical_url"] = schema_org_json.get("url")
                     entity = citation_context["entities"][0]
                     context.update(_get_page_meta(entity["title"], entity["description"]))
@@ -145,9 +145,10 @@ def _get_site_name():
 
 
 def _get_page_meta(title, description):
-    """Context for a landing or catalog page's <title> and descriptions; the title names the publisher."""
+    """Context for a landing or catalog page's <title>, descriptions and og:site_name, which name the publisher."""
 
-    return {"page_title": f"{title} | {_get_site_name()}", "page_description": description}
+    site_name = _get_site_name()
+    return {"site_name": site_name, "page_title": f"{title} | {site_name}", "page_description": description}
 
 
 def _get_catalog_datasets(request):

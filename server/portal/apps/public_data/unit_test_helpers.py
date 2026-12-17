@@ -152,6 +152,9 @@ _TEMPLATE_BLOCKS = re.compile(r"{%\s*block\s+(\w+)\s*%}")
 ROBOTS_META = re.compile(r'<meta name="robots" content="([^"]*)">')
 
 
+SHARE_CARD_META = re.compile(r'<meta (?:property="og:|name="twitter:)')
+
+
 SITEMAP_NS = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
 
 

@@ -248,7 +248,7 @@ _PROJECT_ADMIN_GROUP = "Project Admin"
 
 _PORTAL_PUBLICATION_PUBLISHER = "CEP"
 # Mark the app shell and every page without its own robots tag noindex, so only landing pages are indexed, and give
-# pages the dataset-portal description. DPMP sets True.
+# pages the dataset-portal description and share-card defaults. DPMP sets True.
 _PORTAL_NOINDEX_APP_SHELL = False
 # Map extra license labels (beyond "ODC-BY 1.0" and "CC BY 4.0") to deed URLs and SPDX ids, e.g.
 # {"CC BY-SA 4.0": "https://creativecommons.org/licenses/by-sa/4.0/"} and {"CC BY-SA 4.0": "CC-BY-SA-4.0"}.
