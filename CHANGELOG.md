@@ -8,46 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-* task/WC-494: SEO and discoverability for published datasets (#1375)
-  * Server-rendered landing pages at `<mount>/<published system id>` (`vN` appended from version 2). The mount is `/published-datasets/` when `_PORTAL_PUBLICATION_DATACITE_URL_PREFIX`'s path is `/published-datasets` (DPMP), else `/public-data/`.
-  * schema.org `Dataset` JSON-LD with Croissant 1.1 (`citeAs` BibTeX, `recordSet` for CSV/TSV columns, `distribution` typed `cr:FileObject` and `DataDownload` with sha256s, the whole-dataset ZIP and folder FileSets). `conformsTo` is claimed only when every Croissant-required field is present and every file has a checksum.
-  * Dublin Core, Google Scholar (`citation_*`), Open Graph and Twitter Card tags; an absolute canonical URL; a server-rendered summary (title, authors, description, DOI, APA and BibTeX) for crawlers without JavaScript.
-  * Routes under each landing page: `files/<path>` (web-mirror redirect, or relayed from Tapis; PDFs always relayed), `cover-image`, `archive.zip` and `croissant.json`. A static `croissant.json` is also written beside the ZIP on the web mirror.
-  * Sitemap at `/published-datasets/sitemap.xml` (a sitemap index of `sitemap-N.xml` past 50,000 publications), advertised by the local `robots.txt`. The DPMP catalog page is indexable.
-  * Publication fields `is_indexable` (migration `0004`), `archive_sha256` and `archive_size` (migration `0005`); file metadata gains `sha256` and `columns`, loaded from the archive job's manifests (archive app 0.0.3+, columns 0.0.4+).
-  * Management commands `compute_publication_checksums`, `update_datacite_metadata`, `withdraw_publication` (`--restore`), `report_publication_indexing` and `backfill_project_license`.
-  * Settings `_PORTAL_NOINDEX_APP_SHELL`, `_PORTAL_PROJECTS_PUBLISHED_WEB_BASE_URL`, `_PORTAL_PUBLICATION_LICENSE_URLS` and `_PORTAL_PUBLICATION_LICENSE_SPDX_IDS`.
-  * Shared ORCID (with check digit), DOI and keyword normalizers. The DRP publish wizard and the server require a license where the form does.
-  * README section on landing pages, the sitemap and deployment; `mlcroissant` dev dependency to validate the Croissant output.
+* task/WC-494: SEO and discoverability for published datasets: server-rendered landing pages with schema.org/Croissant 1.1 JSON-LD and Google Scholar, Dublin Core and Open Graph tags; a sitemap; file, ZIP, cover-image and `croissant.json` routes; file checksums and CSV/TSV columns from the archive job; commands to backfill checksums and licenses, update DataCite, withdraw and report indexing (#1375)
 
 ### Changed
-* task/WC-494: Publishing and DataCite (#1375)
-  * A first publish stays noindex and out of the sitemap until its files have transferred and its DOI is findable. A republish keeps the live version until the new files have transferred, then moves the DOI's URL and metadata in one request.
-  * The first publish's date is kept on every republish; `publicationYear` comes from the Issued date and is sent only on creation.
-  * DataCite metadata declares kernel-4 and sends `rightsList` (URL and SPDX id), ORCID `nameIdentifiers`, "Family, Given" creator names, `language` `en`, `resourceType` and `subjects`. Updates are merged with DataCite's registered copy.
-  * DataCite errors raise; the publish event and archive-job submission retry with backoff; follow-up tasks are queued on commit; a DOI minted by a failed publish is reused on retry.
-  * The DOI's URL always equals the landing page's canonical URL and sitemap entry.
-* task/WC-494: Landing pages and templates (#1375)
-  * Withdrawn and mid-publish landing pages return 200 with `noindex, follow`; other URL forms 301 to the canonical URL; unknown ids and paths 404.
-  * The workbench `index.html` and `index.j2` share `index_base.html`. `base.html` emits share-card tags only on landing pages or with `_PORTAL_NOINDEX_APP_SHELL`.
-  * `public_data/views.py` is split into `links.py`, `citations.py`, `schema_org.py`, `sitemap.py` and `origin.py`.
-* task/WC-494: Changes every portal gets (#1375)
-  * `base.html`: `<html lang="en">`, analytics right after the charset, `initial-scale=1`, no empty `keywords`/`author` tags, template comments instead of HTML comments.
-  * Migrations `publications.0004` and `0005`. Without an absolute `_PORTAL_PUBLICATION_DATACITE_URL_PREFIX`, minting a DOI needs `_VANITY_BASE_URL`.
-* task/WC-494: Tests and CI (#1375)
-  * Test settings render the workbench template themselves (CI no longer copies `index.j2`) and export template settings as `settings.py` does.
+* task/WC-494: DataCite metadata is kernel-4 with rights, ORCIDs, subjects and language, merged with the registered copy; each DOI resolves to its landing page's canonical URL, and a first publish stays noindex until its DOI is findable. Without an absolute `_PORTAL_PUBLICATION_DATACITE_URL_PREFIX`, minting needs `_VANITY_BASE_URL` (#1375)
+* task/WC-494: `base.html` gets `<html lang="en">`, analytics after the charset and no empty meta tags; migrations `publications.0004` and `0005` (#1375)
 
 ### Fixed
-* task/WC-494: (#1375)
-  * Nameless authors, empty related identifiers and empty affiliations are no longer sent to DataCite or the JSON-LD.
-  * Keywords stored as a string are split; stored DOIs and ORCID URLs are normalized instead of being prefixed twice.
-  * Published files are served from the current version's system; file names with a newline no longer break the file route.
-  * `settings_custom.example.py` sets `_VANITY_BASE_URL`, the name `settings.py` reads.
+* task/WC-494: Nameless authors and empty identifiers are no longer sent to DataCite; stored DOIs, ORCIDs and keywords are normalized (#1375)
 
 ### Security
-* task/WC-494: (#1375)
-  * The file route only serves paths the publication declares. Relayed files display inline only for PDF, image, CSV, TSV and plain text, and all but PDFs get `Content-Security-Policy: sandbox`.
-  * Publication text in the JSON-LD is escaped so it can't close the `<script>` tag.
+* task/WC-494: The published-file route serves only declared paths and sandboxes relayed files other than PDFs; JSON-LD text is escaped (#1375)
 
 ## [3.11.3] 02-25-25
 

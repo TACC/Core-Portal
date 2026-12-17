@@ -46,8 +46,6 @@ logger = logging.getLogger(__name__)
 # if every file hashed, so an existing manifest is complete.
 _SHA256_MANIFEST_PATH = "archive/{workspace_id}/manifest-sha256.txt"
 
-# From app 0.0.3 the job also writes the ZIP's sha256 beside it as `<ZIP name>.sha256`, only if the ZIP built.
-
 # One `sha256sum` line: digest, space, mode flag (" " or "*"), path. GNU prefixes "\\" if it escaped the path.
 _SHA256_MANIFEST_LINE = re.compile(r"(\\?)([0-9a-fA-F]{64}) [ *](.+)")
 

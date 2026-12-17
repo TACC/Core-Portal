@@ -17,8 +17,7 @@ logger = logging.getLogger(__name__)
 # Sitemap entry cache lifetime; publishes and withdrawals appear within it.
 SITEMAP_CACHE_SECONDS = 5 * 60
 
-# Per-publication (version, last_updated) cache of whether metadata builds, so rebuilds only build changed ones.
-# Settings changes affecting it (e.g. PORTAL_PUBLICATION_LICENSE_URLS) appear within this window.
+# Per-publication cache of whether metadata builds, so rebuilds only build changed ones.
 METADATA_BUILDS_CACHE_SECONDS = 24 * 60 * 60
 
 # The protocol's per-file URL limit (and sitemaps per index); beyond it, an index of numbered files is served.
@@ -28,10 +27,7 @@ _SITEMAP_NAMESPACE = "http://www.sitemaps.org/schemas/sitemap/0.9"
 
 
 def build_sitemap_entries(request):
-    """(escaped <loc>, <lastmod> or None) for each listed page: the catalog page first (if indexable), then each
-    publication by project_id. Only publications that will be indexable are listed: published, not mid first
-    publish, and with metadata that builds (failures render noindex, so are omitted and logged).
-    """
+    """(escaped <loc>, <lastmod> or None) for the catalog page and each indexable publication."""
 
     entries = []
     if get_landing_namespace() == "publications":
@@ -57,10 +53,7 @@ def _metadata_builds_key(pub):
 
 
 def _get_metadata_builds(publications, request):
-    """{project_id: whether metadata builds} for `publications` (loaded with minimal fields). Cached per
-    publication, so only uncached ones are fully loaded and built, and failures are logged once. Works uncached if
-    the cache is down.
-    """
+    """{project_id: whether metadata builds}, cached per publication; works uncached if the cache is down."""
 
     keys = {pub.project_id: _metadata_builds_key(pub) for pub in publications}
     try:
@@ -95,9 +88,8 @@ def _get_metadata_builds(publications, request):
 
 
 def render_sitemap(request, entries, page=None):
-    """Sitemap XML for `entries`: without `page`, one <urlset> or (past SITEMAP_MAX_URLS) a <sitemapindex>; with
-    `page`, that file's <urlset>. Http404 for an out-of-range page, or any page when there's no index (it would
-    duplicate sitemap.xml).
+    """Sitemap XML: one <urlset>, a <sitemapindex> past SITEMAP_MAX_URLS, or numbered file `page`. Http404 for a page
+    out of range.
     """
 
     page_count = max(1, -(-len(entries) // SITEMAP_MAX_URLS))
@@ -126,9 +118,7 @@ def _render_urlset(entries):
 
 
 def _render_index(request, entries, page_count):
-    """A <sitemapindex> of the numbered files, each <lastmod> being its newest entry's so crawlers refetch only
-    changed files. Over SITEMAP_MAX_URLS files isn't handled.
-    """
+    """A <sitemapindex> of the numbered files, each with its newest entry's <lastmod>."""
 
     origin = get_publication_origin(request)
     sitemaps = []

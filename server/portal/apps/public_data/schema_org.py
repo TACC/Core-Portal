@@ -42,23 +42,19 @@ from portal.apps.publications.utils import (
 
 logger = logging.getLogger(__name__)
 
-# Google Dataset Search's only hard requirements. If either is missing get_schema_org_json raises, leaving the page
-# noindex, without JSON-LD and out of the sitemap.
+# Google Dataset Search's only hard requirements; if either is missing the page is noindex, without JSON-LD.
 REQUIRED_DATASET_FIELDS = ("name", "description")
 
 # Google's allowed `description` length. Outside it the Dataset is still emitted; get_schema_org_json only warns.
 GOOGLE_DATASET_DESCRIPTION_LENGTH = (50, 5000)
 
-# Extra fields Croissant requires. If any is missing, the plain schema.org Dataset is still emitted (still valid for
-# Dataset Search) but without `conformsTo`. `url`/`identifier` are also required but always present (see
-# get_schema_org_json).
+# Extra fields Croissant requires; if any is missing, the Dataset is emitted without `conformsTo`.
 REQUIRED_CROISSANT_FIELDS = ("license", "creator", "datePublished", "distribution")
 
 # Croissant requires one of these checksums on every cr:FileObject; any unhashed file also drops `conformsTo`.
 CROISSANT_FILE_CHECKSUM_FIELDS = ("md5", "sha256")
 
-# Caps per-file `distribution` entries on the landing page so large publications don't bloat renders. The ZIP is
-# still listed, and croissant.json lists every file.
+# Caps per-file `distribution` entries on the landing page; croissant.json lists every file.
 LANDING_PAGE_MAX_FILE_OBJECTS = 100
 
 CROISSANT_1_1 = "http://mlcommons.org/croissant/1.1"
@@ -66,9 +62,8 @@ CROISSANT_1_1 = "http://mlcommons.org/croissant/1.1"
 # PublicationCroissantView's media type, per the spec.
 CROISSANT_1_1_MEDIA_TYPE = f'application/ld+json; profile="{CROISSANT_1_1}"'
 
-# The Croissant 1.1 @context (spec Appendix 1), but with https://schema.org/ (mlcroissant rejects a @vocab that
-# doesn't resolve to https://schema.org/Dataset), plus path/repeated/replace/samplingRate from mlcroissant's own
-# context. Every cr: term emitted here needs a mapping, or it resolves to a nonexistent https://schema.org/<term>.
+# The Croissant 1.1 @context with https://schema.org/ (mlcroissant requires it) and mlcroissant's extra terms.
+# Every cr: term emitted needs a mapping here.
 CROISSANT_1_1_CONTEXT = {
     "@language": "en",
     "@vocab": "https://schema.org/",
@@ -120,8 +115,7 @@ CROISSANT_1_1_CONTEXT = {
 # The only formats Croissant defines `extract.column` for, so the only ones that get a recordSet.
 CROISSANT_TABULAR_FORMATS = ("text/csv", "text/tab-separated-values")
 
-# Django's `json_script` escapes: keeps title/description text from closing the <script type="application/ld+json">
-# tag, which index.html renders with `|safe`.
+# Django's `json_script` escapes, so text can't close the <script> tag (index.html renders it with `|safe`).
 _JSON_LD_HTML_ESCAPES = {
     ord("<"): "\\u003c",
     ord(">"): "\\u003e",
@@ -134,11 +128,7 @@ class SchemaOrgValidationError(Exception):
 
 
 def _get_license(base_meta, project_id):
-    """Resolve the stored license to its canonical deed URL, as schema.org/Croissant require a URL.
-
-    URLs pass through. Other values must be mapped (license_urls.py or PORTAL_PUBLICATION_LICENSE_URLS); an unmapped
-    one raises rather than silently shipping a non-conformant label when a form option is added without a mapping.
-    """
+    """The stored license's deed URL; raises if unmapped (license_urls.py or PORTAL_PUBLICATION_LICENSE_URLS)."""
 
     license_value = base_meta.get("license")
     if not license_value:
@@ -155,9 +145,7 @@ def _get_license(base_meta, project_id):
 
 
 def _get_date_published(base_meta, project_id):
-    """`datePublished` as "YYYY-MM-DD" (the same date as DataCite's Issued). A non-ISO value is passed through and
-    logged rather than dropped, since dropping it would also withhold `conformsTo`.
-    """
+    """`datePublished` as "YYYY-MM-DD"; a non-ISO value is passed through and logged."""
 
     date_published = get_publication_date(base_meta)
     if date_published:
@@ -175,10 +163,7 @@ def _named_node(node_type, name, url):
 
 
 def _format_content_size(num_bytes):
-    """Format bytes for `contentSize` in a scaled decimal unit (1 KB = 1000 B), as schema.org/Croissant examples do.
-
-    Scales on the display-rounded mantissa, so 999,999 bytes is "1.0 MB", not "1000.0 KB".
-    """
+    """Bytes as a decimal-unit `contentSize` (1 KB = 1000 B), scaled on the display-rounded mantissa."""
 
     size = float(num_bytes)
     for unit in ("B", "KB", "MB", "GB", "TB"):
@@ -190,8 +175,7 @@ def _format_content_size(num_bytes):
         size /= 1000
 
 
-# Every cr:FileObject is also a DataDownload. The Croissant type must come first: mlcroissant reads only the first
-# `@type`.
+# Every cr:FileObject is also a DataDownload; the Croissant type comes first, as mlcroissant reads only that.
 _FILE_OBJECT_TYPES = ("cr:FileObject", "DataDownload")
 
 
@@ -203,9 +187,7 @@ def _has_type(entry, type_name):
 
 
 def _get_archive_file_object(pub, request):
-    """The whole-publication ZIP's `distribution` entry, or None if it has no stored sha256 (Croissant requires one;
-    written by archive app 0.0.3+) or there's no web mirror to redirect to. Dual-typed like other entries.
-    """
+    """The ZIP's `distribution` entry, or None without a stored sha256 or a web mirror."""
 
     if not pub.archive_sha256 or not settings.PORTAL_PROJECTS_PUBLISHED_WEB_BASE_URL:
         return None
@@ -225,16 +207,8 @@ def _get_archive_file_object(pub, request):
 
 
 def _get_distribution(file_objs, project_id, request, archive=None, archive_root=None, file_sets=False):
-    """Build `distribution`: a cr:FileObject per published file (root and entity files alike, all served by the
-    PublicationFileDownloadView allow-list) and, with `file_sets`, a cr:FileSet per directory. `contentUrl` points at
-    that view, which returns the file's bytes rather than the datafiles app's JSON postit envelope.
-
-    Entries are also typed DataDownload, since Google's validators reject FileObjects in `distribution` otherwise.
-
-    The `archive` ZIP entry is listed last. Directories are listed only with both `archive` and `file_sets`, as
-    FileSets `containedIn` the ZIP and `includes` their path under `archive_root` (enumerating them would need a Tapis
-    call per render); otherwise they're omitted. `file_sets` is only for croissant.json: Google requires a
-    `contentUrl` per DataDownload, and a directory's only one would be the ZIP repeated.
+    """`distribution`: a cr:FileObject (also DataDownload, for Google) per file, then the ZIP; with `file_sets` and the
+    ZIP, also a cr:FileSet per directory.
     """
 
     distribution = []
@@ -256,8 +230,7 @@ def _get_distribution(file_objs, project_id, request, archive=None, archive_root
             continue
         file_object = {
             "@type": list(_FILE_OBJECT_TYPES),
-            # Absolute, not relative: relative `@id`s resolve against base.html's `<base href="/">`, so the same
-            # filename in two publications would collide.
+            # Absolute: relative `@id`s resolve against `<base href="/">` and would collide across publications.
             "@id": content_url,
             "name": name,
             "contentUrl": content_url,
@@ -282,10 +255,6 @@ def _get_distribution(file_objs, project_id, request, archive=None, archive_root
 def _get_file_set(name, dir_url, archive_url, archive_dir):
     """A cr:FileSet for the directory at `dir_url`, `containedIn` the ZIP at `archive_url` and `includes` everything
     under `archive_dir`.
-
-    No `contentUrl` or DataDownload type (Croissant defines neither for a FileSet), and no checksum (only FileObjects
-    need one). `containedIn` must be mapped in the @context or mlcroissant drops it. The trailing "/" keeps the `@id`
-    distinct from FileObject `@id`s. `encodingFormat` is required but unknowable, so it gets the generic fallback.
     """
 
     return {
@@ -299,10 +268,7 @@ def _get_file_set(name, dir_url, archive_url, archive_dir):
 
 
 def _get_record_sets(file_objs, project_id, request):
-    """Build `recordSet` (a cr:RecordSet per CSV/TSV with stored `columns`) from the same `file_objs` as
-    `distribution`, so each `source.fileObject` resolves. Uses only stored metadata (no file I/O per request).
-    `recordSet` is optional in Croissant.
-    """
+    """`recordSet`: a cr:RecordSet per CSV/TSV with stored `columns`, from the same `file_objs` as `distribution`."""
 
     record_sets = []
     for file_obj in file_objs:
@@ -329,8 +295,7 @@ def _get_record_sets(file_objs, project_id, request):
         file_url = get_publication_file_url(project_id, path, request)
         if file_url is None:
             continue
-        # "#records" can't collide: paths and column names encode "#" as %23 (unlike "/records", which could match a
-        # column named "records"). Field @ids are prefixed by the recordSet's; safe="" keeps each suffix one segment.
+        # "#records" can't collide (paths and columns encode "#"); safe="" keeps each field suffix one segment.
         record_set_id = f"{file_url}#records"
         record_sets.append(
             {
@@ -357,11 +322,7 @@ def _get_record_sets(file_objs, project_id, request):
 
 
 def get_unique_publication_file_objs(pub):
-    """Every file object in the publication, deduplicated by path.
-
-    Files attach to their folder's graph node (the root or an entity), so `pub.value["fileObjs"]` covers only
-    root-level files; entity nodes in `pub.tree` hold the rest.
-    """
+    """Every file object in the publication (root and entity nodes), deduplicated by path."""
 
     by_path = {}
     for file_obj in get_publication_file_objs(pub):
@@ -396,12 +357,7 @@ def _cap_file_objects(schema_org_json, archive, max_file_objects):
 
 
 def _conforms_to_croissant(schema_org_json, project_id, lists_files):
-    """Whether every Croissant-required field made it in and every FileObject has a checksum.
-
-    Missing fields are logged for publications that list files (a fileless one was never a candidate). Unhashed
-    files aren't: pre-0.0.3 archives lack hashes until compute_publication_checksums backfills them, so it would warn
-    on every render.
-    """
+    """Whether every Croissant-required field made it in and every FileObject has a checksum; logs missing fields."""
 
     missing = [field for field in REQUIRED_CROISSANT_FIELDS if field not in schema_org_json]
     if missing:
@@ -419,10 +375,8 @@ def _conforms_to_croissant(schema_org_json, project_id, lists_files):
 
 
 def get_schema_org_json(pub, project_id, request, file_objs=None, file_sets=False):
-    """Build the schema.org Dataset JSON-LD for the page's <script type="application/ld+json"> tag.
-
-    `file_objs` is get_unique_publication_file_objs(pub), if the caller has it. `file_sets` adds directories as
-    FileSets for croissant.json; it never affects `conformsTo`. All files are listed; get_citation_context trims.
+    """The schema.org Dataset JSON-LD. `file_objs` is get_unique_publication_file_objs(pub) if precomputed; `file_sets`
+    adds directory FileSets for croissant.json.
     """
 
     base_meta = pub.value
@@ -430,8 +384,7 @@ def get_schema_org_json(pub, project_id, request, file_objs=None, file_sets=Fals
     if file_objs is None:
         file_objs = get_unique_publication_file_objs(pub)
 
-    # A publication with no files is legitimate (never a Croissant candidate); files that never reach `distribution`
-    # are a data bug, warned about below.
+    # A publication with no files is legitimate; files missing from `distribution` are warned about below.
     has_files = any(file_obj.get("type") in ("file", "dir") for file_obj in file_objs)
     archive = _get_archive_file_object(pub, request) if has_files else None
     # Directories are listed only via the ZIP, so a directory-only publication without one isn't a data bug.
@@ -496,8 +449,7 @@ def get_schema_org_json(pub, project_id, request, file_objs=None, file_sets=Fals
         "publisher": _named_node("Organization", publisher_name, f"{get_publication_origin(request)}/"),
         # Same trimmed list as DataCite's `subjects`.
         "keywords": normalize_keywords(base_meta.get("keywords")),
-        # The dataset's language (the context's `@language` only tags this document's strings). Matches DC.language,
-        # citation_language and DataCite.
+        # The dataset's language; matches DC.language, citation_language and DataCite.
         "inLanguage": "en",
         # Date only, as in DataCite and citation_publication_date.
         "datePublished": _get_date_published(base_meta, project_id),
@@ -540,8 +492,7 @@ def get_schema_org_json(pub, project_id, request, file_objs=None, file_sets=Fals
     if not _conforms_to_croissant(schema_org_json, project_id, lists_files):
         del schema_org_json["conformsTo"]
 
-    # The static croissant.json is written only for published, indexable, conformant publications, so linked only
-    # then. In `subjectOf`, not `distribution`: it's metadata, and as a FileObject it would need its own checksum.
+    # Linked only when the static croissant.json is written; `subjectOf`, as it's metadata, not a file.
     if "conformsTo" in schema_org_json and pub.is_published and pub.is_indexable:
         static_croissant_url = get_static_croissant_url(project_id, pub.version)
         if static_croissant_url:
@@ -567,8 +518,7 @@ def get_citation_context(pub, request):
     croissant_conforms = "conformsTo" in schema_org_json
     archive = _get_archive_file_object(pub, request)
     if _cap_file_objects(schema_org_json, archive, LANDING_PAGE_MAX_FILE_OBJECTS) and archive is None:
-        # Without a ZIP covering the cut files, the page's copy is incomplete: still a valid Dataset, but
-        # croissant.json is the Croissant description.
+        # Without a ZIP covering the cut files, croissant.json is the Croissant description.
         schema_org_json.pop("conformsTo", None)
 
     base_meta = pub.value
@@ -603,8 +553,7 @@ def get_citation_context(pub, request):
                 )
                 if name
             ],
-            # "Last, First" per author (one citation_author tag each), with the publication-level institution for
-            # citation_author_institution ("" if none).
+            # "Last, First" per author, with the publication-level institution ("" if none).
             "citation_authors": [
                 {"name": name, "institution": (base_meta.get("institution") or "").strip()}
                 for author, name in ((author, format_citation_author(author)) for author in authors)

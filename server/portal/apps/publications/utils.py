@@ -22,9 +22,7 @@ def archive_app_version_at_least(minimum):
 
 
 def get_publisher_name():
-    """PORTAL_PUBLICATION_PUBLISHER trimmed, or None if unset/blank. A portal can still override settings.py's
-    PORTAL_NAMESPACE default with None or "", which would render as `null`/"None" and be rejected by DataCite.
-    """
+    """PORTAL_PUBLICATION_PUBLISHER trimmed, or None if unset or blank (which DataCite rejects)."""
 
     return (settings.PORTAL_PUBLICATION_PUBLISHER or "").strip() or None
 
@@ -36,10 +34,7 @@ def get_stored_publication_date(base_meta):
 
 
 def get_publication_date(base_meta):
-    """The "YYYY-MM-DD" publication date, or None if unusable; shared by DataCite Issued and `datePublished`.
-
-    Stored as `publicationDate` (datetime in memory, ISO string once saved), or `publication_date` on older ones.
-    """
+    """The "YYYY-MM-DD" publication date, or None if unusable; shared by DataCite Issued and `datePublished`."""
 
     stored = get_stored_publication_date(base_meta)
     if isinstance(stored, (datetime.date, datetime.datetime)):
@@ -50,9 +45,8 @@ def get_publication_date(base_meta):
 
 
 def get_landing_namespace():
-    """URL namespace landing pages (and their links) are canonical under: "publications" (/published-datasets/) when
-    PORTAL_PUBLICATION_DATACITE_URL_PREFIX points there (DPMP), else "public" (/public-data/), which Camino always
-    routes.
+    """URL namespace landing pages are canonical under: "publications" when PORTAL_PUBLICATION_DATACITE_URL_PREFIX
+    is /published-datasets/ (DPMP), else "public".
     """
 
     prefix_path = urlsplit(settings.PORTAL_PUBLICATION_DATACITE_URL_PREFIX or "").path.rstrip("/")
@@ -60,9 +54,7 @@ def get_landing_namespace():
 
 
 def is_publication_license_required():
-    """Whether the portal's EDIT_PROJECT_ADDON form marks `license` required (as DPMP's does), in which case the
-    views refuse to submit, publish or republish without one, matching the client.
-    """
+    """Whether the portal's EDIT_PROJECT_ADDON form marks `license` required (DPMP's does)."""
 
     form = (getattr(settings, "FORMS", None) or {}).get("EDIT_PROJECT_ADDON") or {}
     return any(
@@ -72,9 +64,7 @@ def is_publication_license_required():
 
 
 def get_published_workspace_id(project_id, version):
-    """A version's published workspace id, `{project_id}` for v1 (or None) or `{project_id}v{version}`: its Tapis
-    system suffix and its directory under PORTAL_PROJECTS_PUBLISHED_ROOT_DIR and in archive paths.
-    """
+    """A version's published workspace id: `{project_id}` for v1 (or None), else `{project_id}v{version}`."""
 
     suffix = f"v{version}" if version and version > 1 else ""
     return f"{project_id}{suffix}"
@@ -87,9 +77,7 @@ def get_published_system_id(project_id, version):
 
 
 def get_archive_zip_path(workspace_id):
-    """Path of a workspace's ZIP relative to PORTAL_PROJECTS_PUBLISHED_ROOT_SYSTEM_NAME (and the web mirror). Its
-    files are under a top-level `{workspace_id}/` folder.
-    """
+    """Path of a workspace's ZIP relative to PORTAL_PROJECTS_PUBLISHED_ROOT_SYSTEM_NAME (and the web mirror)."""
 
     return f"archive/{workspace_id}/{workspace_id}_archive.zip"
 
@@ -101,9 +89,7 @@ def get_archive_croissant_path(workspace_id):
 
 
 def get_landing_page_path(project_id, version):
-    """Landing-page path for the current version: the `index` route at `{prefix}.{workspace id}`. The client reads
-    the system id from it, so it must name the version's own system, not v1's.
-    """
+    """Landing-page path for the current version, naming the version's own system (the client reads it)."""
 
     kwargs = {"project_id": project_id}
     if version and version > 1:
@@ -112,9 +98,7 @@ def get_landing_page_path(project_id, version):
 
 
 def get_publication_file_objs(publication):
-    """Every file object on a Publication: root `value.fileObjs` plus each `tree` entity node's. Returns the stored
-    dicts (mutable in place), not deduplicated.
-    """
+    """Every file object on a Publication (root and `tree` entity nodes); mutable in place, not deduplicated."""
 
     file_objs = list(publication.value.get("fileObjs") or [])
     for node in (publication.tree or {}).get("nodes", []):

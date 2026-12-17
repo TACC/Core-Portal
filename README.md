@@ -340,7 +340,7 @@ We use a modifed version of [GitFlow](https://datasift.github.io/gitflow/Introdu
 
 ### Published Dataset Landing Pages and Sitemap
 
-Published datasets get server-rendered landing pages at `/published-datasets/<PORTAL_PROJECTS_PUBLISHED_SYSTEM_PREFIX>.<project id>` (for example, `/published-datasets/drp.project.published.DRP-1149`) and a sitemap at `/published-datasets/sitemap.xml`. Past 50,000 publications (the sitemap protocol's limit for one file), that URL becomes a sitemap index listing numbered files at `/published-datasets/sitemap-1.xml`, `-2.xml` and so on, so robots.txt never needs to change. This applies when `_PORTAL_PUBLICATION_DATACITE_URL_PREFIX` points at `/published-datasets` (see below). Other portals keep their landing pages under `/public-data/`, and their DOIs resolve to `<_PORTAL_PUBLICATION_DATACITE_URL_PREFIX>/<published system id>` as before. Camino's default nginx template doesn't route `/published-datasets` to the portal, so a deployment that publishes datasets there needs its own nginx location for it. Without one, those URLs go to the CMS instead. DPMP's `publications.location.conf` in [Core Portal Deployments] is a working example:
+When `_PORTAL_PUBLICATION_DATACITE_URL_PREFIX` points at `/published-datasets`, published datasets get server-rendered landing pages at `/published-datasets/<published system id>` and a sitemap at `/published-datasets/sitemap.xml` (a sitemap index past 50,000). Other portals keep their landing pages under `/public-data/`. Camino doesn't route `/published-datasets` to the portal, so the deployment needs an nginx location, like DPMP's `publications.location.conf` in [Core Portal Deployments]:
 
 ```nginx
 location ~ ^/published-datasets {
@@ -348,25 +348,22 @@ location ~ ^/published-datasets {
     uwsgi_send_timeout 600s;
     uwsgi_pass  portal_core;
     include     /etc/nginx/uwsgi_params;
-    # Camino's cep-headers.conf sets `sub_filter_types *`. Limiting it to HTML keeps
-    # published files streamed through this route from losing their Content-Length.
+    # Keeps relayed files' Content-Length (Camino sets `sub_filter_types *`).
     sub_filter_types text/html;
 }
 ```
 
-The deployment also needs to:
+The deployment also needs:
 
-- Advertise the sitemap in its own robots.txt with `Sitemap: https://<host>/published-datasets/sitemap.xml`. Camino serves `/robots.txt` from `/var/www/robots.txt`, which is Camino's own `robots.txt.default` unless the deployment mounts its own file there (DPMP mounts `dpmp-<env>.robots.txt`). `server/conf/nginx/robots.txt` is only for local development.
-- Keep non-production hosts out of search indexes, for example by sending an `X-Robots-Tag: noindex` header (DPMP's pprd does this).
-- Set `_PORTAL_NOINDEX_APP_SHELL = True` so only the landing pages are indexed: the workbench app shell and every other page without its own robots tag are then marked `noindex, follow`. It's off by default, so other portals' pages carry no robots tag.
-- Set `_PORTAL_PUBLICATION_DATACITE_URL_PREFIX` to `https://<public host>/published-datasets` (DPMP prod: `https://digitalporousmedia.org/published-datasets`). Its path selects `/published-datasets/` for landing pages, their file links and canonical URLs, and DOIs are registered at `<prefix>/<published system id>`, the same URL. With just the host, landing pages fall back to `/public-data/` and DOIs are registered at `https://<public host>/<published system id>`, which nothing serves.
-- Set `_PORTAL_PROJECTS_PUBLISHED_WEB_BASE_URL` to the published files' public web mirror to list each publication's whole ZIP as a download on its landing page (at `<landing page>/archive.zip`, redirecting to the mirror). The ZIP is only listed once the archive job has stored its sha256 (archive app 0.0.3+), and never without a mirror, since ZIPs are too large to relay through the portal. Published folders are only listed in `distribution` inside the ZIP, so without a mirror they're left out. File URLs then relay bytes from Tapis instead of redirecting to the mirror. DPMP sets the mirror on prod only, so pprd can't be used to test the ZIP, the folder entries or the redirects.
-- Set `_PORTAL_PUBLICATION_ARCHIVE_APP_VERSION` to 0.0.3 or later, or no file gets a checksum and no landing page claims Croissant conformance. From 0.0.4 the archive job also records each CSV/TSV file's header row, which gives it a Croissant `recordSet`. The first line is always taken as the header, so a file without a header row gets fields named after its first data row; publishers should give each CSV/TSV file a header row.
-- Optionally, let crawlers cache the sitemap, `croissant.json` and cover images by mounting a `cache-map.http.conf` over Camino's (DPMP's is in [Core Portal Deployments]). Never make a landing page or the catalog cacheable: they show the signed-in user.
+- `Sitemap: https://<host>/published-datasets/sitemap.xml` in the robots.txt it mounts at `/var/www/robots.txt` (DPMP mounts `dpmp-<env>.robots.txt`).
+- `X-Robots-Tag: noindex` on non-production hosts.
+- `_PORTAL_NOINDEX_APP_SHELL = True`, so only landing pages are indexed.
+- `_PORTAL_PUBLICATION_DATACITE_URL_PREFIX = "https://<public host>/published-datasets"`, so DOIs resolve to the landing pages.
+- `_PORTAL_PROJECTS_PUBLISHED_WEB_BASE_URL`, the public web mirror, to list the whole-dataset ZIP and folders; without it, files are relayed from Tapis.
+- `_PORTAL_PUBLICATION_ARCHIVE_APP_VERSION` 0.0.3 or later for file checksums (Croissant conformance), 0.0.4 or later for CSV/TSV `recordSet`s. The first line of each CSV/TSV file is taken as its header row.
+- Optionally, a `cache-map.http.conf` letting crawlers cache the sitemap, `croissant.json` and cover images; never landing pages.
 
-Once deployed, `manage.py report_publication_indexing --problems-only` lists published datasets missing from search or Croissant conformance, and the command that fixes each.
-
-Landing pages also carry Google Scholar's `citation_*` meta tags (title, authors, publication date, publisher, DOI and, when a dataset has exactly one PDF, `citation_pdf_url`). Scholar's [inclusion guidelines](https://scholar.google.com/intl/en/scholar/inclusion.html) are written for scholarly articles, not datasets, so Scholar may not index these pages even though the tags are correct. Google Dataset Search, which reads the page's schema.org JSON-LD, is the search engine they're aimed at.
+`manage.py report_publication_indexing --problems-only` lists datasets missing from search or Croissant conformance. Landing pages carry Google Scholar's `citation_*` tags, but Scholar may not index datasets; Google Dataset Search is the main target.
 
 #### Best Practices
 
