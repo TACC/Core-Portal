@@ -1,5 +1,6 @@
 import json
 import re
+from datetime import timedelta
 from unittest.mock import patch
 from xml.etree import ElementTree
 
@@ -11,7 +12,9 @@ from django.urls import reverse
 
 from portal.apps.projects.workspace_operations.datacite_operations import get_datacite_json
 from portal.apps.public_data.links import get_landing_page_url
+from portal.apps.public_data.schema_org import get_citation_context
 from portal.apps.public_data.unit_test_helpers import (
+    _create_publications,
     _sitemap_locs,
     make_request,
     valid_base_meta,
@@ -274,3 +277,49 @@ def test_datacite_url_matches_landing_page_url_and_sitemap(client, settings):
     assert datacite_url.startswith("https://vanity.example.org/")
     assert datacite_url == landing_page_url
     assert sitemap_locs == ["https://vanity.example.org/published-datasets/", datacite_url]
+
+
+# --- Sitemap: per-publication metadata cache ---
+
+
+def test_sitemap_rebuild_only_builds_metadata_of_changed_publications(client, settings):
+    settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
+    pubs = _create_publications(2)
+    client.get(reverse("sitemap"))
+    # Rebuild after the entries cache expires and test.project-2 changed.
+    cache.delete("public_data:sitemap_entries:v2:http://testserver")
+    Publication.objects.filter(pk=pubs[1].pk).update(last_updated=pubs[1].last_updated + timedelta(minutes=1))
+
+    with patch(
+        "portal.apps.public_data.sitemap.get_citation_context", side_effect=get_citation_context
+    ) as mock_get_citation_context:
+        locs = _sitemap_locs(client.get(reverse("sitemap")))
+
+    assert [call.args[0].project_id for call in mock_get_citation_context.call_args_list] == ["test.project-2"]
+    assert len(locs) == 3
+
+
+@patch("portal.apps.public_data.sitemap.logger")
+def test_sitemap_logs_a_failing_publication_once_while_its_result_is_cached(mock_logger, client, settings):
+    settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
+    Publication.objects.create(project_id="test.project-1", value=valid_base_meta(description=""), tree={})
+
+    client.get(reverse("sitemap"))
+    cache.delete("public_data:sitemap_entries:v2:http://testserver")
+    body = client.get(reverse("sitemap")).content.decode()
+
+    assert "test.project-1" not in body
+    mock_logger.exception.assert_called_once()
+
+
+@patch("portal.apps.public_data.sitemap.cache")
+def test_sitemap_builds_metadata_uncached_when_cache_unavailable(mock_cache, client, settings):
+    settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
+    mock_cache.get_many.side_effect = ConnectionError("memcached down")
+    mock_cache.set_many.side_effect = ConnectionError("memcached down")
+    _create_publications(1)
+
+    response = client.get(reverse("sitemap"))
+
+    assert response.status_code == 200
+    assert b"test.project-1" in response.content
