@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * task/WC-494: `base.html` gets `<html lang="en">`, analytics after the charset and no empty meta tags; migrations `publications.0004` and `0005` (#1375)
 
 ### Fixed
-* task/WC-494: Nameless authors and empty identifiers are no longer sent to DataCite; stored DOIs, ORCIDs and keywords are normalized (#1375)
+* task/WC-494: Nameless authors and empty identifiers are no longer sent to DataCite; stored DOIs, ORCIDs and keywords are normalized; the ORCID modal checks the check digit (#1375)
 
 ### Security
 * task/WC-494: The published-file route serves only declared paths and sandboxes relayed files other than PDFs; JSON-LD text is escaped (#1375)
