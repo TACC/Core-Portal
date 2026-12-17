@@ -19,23 +19,6 @@
       landing pages and the catalog are indexed. Other portals emit no robots tag. The block holds the whole tag.
     {% endcomment %}
     {% block robots %}{% if settings.PORTAL_NOINDEX_APP_SHELL %}<meta name="robots" content="noindex, follow">{% endif %}{% endblock %}
-    {% comment %}
-      Link previews on landing pages and PORTAL_NOINDEX_APP_SHELL portals. Only landing pages have an image. Twitter
-      falls back to og: tags, so only twitter:card and twitter:image are set.
-    {% endcomment %}
-    {% if canonical_url or settings.PORTAL_NOINDEX_APP_SHELL %}
-    <meta property="og:type" content="website">
-    <meta property="og:site_name" content="{% block og_site_name %}{{ settings.PORTAL_NAMESPACE }}{% endblock %}">
-    {% comment %}`lang="en"` in og:locale's form.{% endcomment %}
-    <meta property="og:locale" content="en_US">
-    {% comment %}The landing page's JSON-LD `url`, else the request's URL.{% endcomment %}
-    <meta property="og:url" content="{% if canonical_url %}{{ canonical_url }}{% else %}{{ request.scheme }}://{{ request.get_host }}{{ request.path }}{% endif %}">
-    <meta property="og:title" content="{% block og_title %}Workbench{% endblock %}">
-    <meta property="og:description" content="{% block og_description %}Explore published research datasets and computational tools on {{ settings.PORTAL_NAMESPACE }}.{% endblock %}">
-    {% block og_image %}{% endblock %}
-    {% comment %}"summary_large_image" with an image, else "summary".{% endcomment %}
-    <meta name="twitter:card" content="{% block twitter_card %}summary{% endblock %}">
-    {% endif %}
     {% if settings.PORTAL_ICON_FILENAME %}
     <link rel="icon" href="{{ settings.PORTAL_ICON_FILENAME }}">
     {% else %}

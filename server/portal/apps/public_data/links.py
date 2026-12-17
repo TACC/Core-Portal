@@ -51,7 +51,7 @@ def get_static_croissant_url(project_id, version):
 
 
 def get_cover_image_url(base_meta, project_id, request):
-    """Absolute PublicationCoverImageView URL for og:image and the JSON-LD `image`, or None without a cover."""
+    """Absolute PublicationCoverImageView URL for the JSON-LD `image`, or None without a cover."""
 
     if not (base_meta.get("coverImage") or "").lstrip("/"):
         return None

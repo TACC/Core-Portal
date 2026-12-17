@@ -580,8 +580,8 @@ PORTAL_APPS_DEFAULT_TAB = getattr(settings_custom, "_PORTAL_APPS_DEFAULT_TAB", "
 
 PORTAL_PUBLICATION_PUBLISHER = getattr(settings_custom, "_PORTAL_PUBLICATION_PUBLISHER", PORTAL_NAMESPACE)
 
-# Mark every page without its own robots tag noindex, and add dataset-portal description/share-card defaults. For
-# portals with landing pages (DPMP).
+# Mark every page without its own robots tag noindex, and add the dataset-portal description. For portals with
+# landing pages (DPMP).
 PORTAL_NOINDEX_APP_SHELL = getattr(settings_custom, "_PORTAL_NOINDEX_APP_SHELL", False)
 
 # Deed URLs (and SPDX ids) for license labels beyond license_urls.py's; unmapped labels are omitted and logged.

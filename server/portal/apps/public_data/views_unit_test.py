@@ -26,7 +26,6 @@ from portal.apps.public_data.unit_test_helpers import (
     ENTITY_ID,
     FILES_URL,
     ROBOTS_META,
-    SHARE_CARD_META,
     STATIC_CROISSANT_URL,
     TAPIS_CONTENT_URL,
     TEST_DESCRIPTION,
@@ -1006,10 +1005,8 @@ def test_index_view_html_sensitive_metadata_stays_inside_its_tags(client, settin
     assert payload["description"] == description
     for name in ("citation_title", "DC.title"):
         assert parser.meta[name] == title
-    assert parser.meta["og:title"] == f"{title} | Test Publisher"
     assert parser.text["title"] == f"{title} | Test Publisher"
     assert parser.text["h1"] == title
-    assert parser.meta["description"] == parser.meta["og:description"]
     assert parser.meta["description"].startswith(TEST_DESCRIPTION)
 
 
@@ -1149,8 +1146,7 @@ def test_index_view_renders_title_and_description_from_publication(client, publi
 
 @pytest.mark.parametrize("on_publication_route", [True, False])
 def test_index_view_names_publisher_on_landing_pages_only(client, settings, publication, on_publication_route):
-    """A landing page's title suffix and og:site_name name the publisher; app-shell pages keep "Workbench" and the
-    portal namespace."""
+    """A landing page's title suffix names the publisher; app-shell pages keep "Workbench"."""
     settings.PORTAL_PUBLICATION_PUBLISHER = "Test Publisher"
     if on_publication_route:
         url = get_landing_page_path(publication.project_id, publication.version)
@@ -1159,14 +1155,7 @@ def test_index_view_names_publisher_on_landing_pages_only(client, settings, publ
     body = client.get(url).content.decode()
 
     title = re.search(r"<title>(.*?)</title>", body, re.S).group(1)
-    og_title = re.search(r'<meta property="og:title" content="([^"]*)">', body).group(1)
-    site_name = re.search(r'<meta property="og:site_name" content="([^"]*)">', body).group(1)
-    if on_publication_route:
-        assert title == og_title == "Test Dataset | Test Publisher"
-        assert site_name == "Test Publisher"
-    else:
-        assert title == og_title == "Workbench"
-        assert site_name == "test"
+    assert title == ("Test Dataset | Test Publisher" if on_publication_route else "Workbench")
 
 
 def test_index_view_publication_route_is_indexable(client, publication):
@@ -1194,29 +1183,18 @@ def test_index_view_landing_page_is_indexable_without_portal_opt_in(client, sett
 
 
 def test_index_view_app_shell_keeps_default_head_unless_portal_opts_in(client, settings):
-    """Without PORTAL_NOINDEX_APP_SHELL, the app shell keeps its description and gets no share-card tags."""
+    """Without PORTAL_NOINDEX_APP_SHELL, the app shell keeps its description."""
     settings.PORTAL_NOINDEX_APP_SHELL = False
     body = client.get("/public-data/").content.decode()
 
-    assert SHARE_CARD_META.search(body) is None
     assert "Explore published research datasets" not in body
     assert '<meta name="description" content="">' in body
 
 
-def test_index_view_app_shell_has_share_cards_when_portal_opts_in(client):
+def test_index_view_app_shell_has_dataset_portal_description_when_portal_opts_in(client):
     body = client.get("/public-data/").content.decode()
 
-    assert '<meta property="og:url" content="http://testserver/public-data/">' in body
     assert "Explore published research datasets and computational tools on test." in body
-
-
-def test_index_view_landing_page_has_share_cards_without_portal_opt_in(client, settings, publication):
-    settings.PORTAL_NOINDEX_APP_SHELL = False
-    url = get_landing_page_path(publication.project_id, publication.version)
-    body = client.get(url).content.decode()
-
-    assert f'<meta property="og:url" content="http://testserver{url}">' in body
-    assert re.search(r'<meta property="og:title" content="Test Dataset \| [^"]*">', body)
 
 
 def test_index_view_app_shell_canonical_url_drops_query_string(client):
@@ -1275,10 +1253,6 @@ def test_index_view_head_values_have_no_surrounding_whitespace(client, publicati
     for attr, name in [
         ("name", "robots"),
         ("name", "description"),
-        ("property", "og:title"),
-        ("property", "og:site_name"),
-        ("property", "og:description"),
-        ("name", "twitter:card"),
     ]:
         values.append(re.search(rf'<meta {attr}="{re.escape(name)}" content="([^"]*)">', body).group(1))
 
@@ -1334,30 +1308,6 @@ def test_index_view_fallback_route_is_noindex(client):
     assert robots_match.group(1).strip() == "noindex, follow"
     assert "citation_title" not in body
     assert "application/ld+json" not in body
-
-
-def test_index_view_renders_og_image_when_cover_image_configured(client, settings, publication):
-    settings.PORTAL_PROJECTS_PUBLISHED_ROOT_SYSTEM_NAME = "root.system"
-    url = get_landing_page_path(publication.project_id, publication.version)
-    body = client.get(url).content.decode()
-
-    expected_url = "http://testserver/published-datasets/test.project.published.test.project-1/cover-image"
-    assert f'<meta property="og:image" content="{expected_url}">' in body
-    assert f'<meta name="twitter:image" content="{expected_url}">' in body
-    card_match = re.search(r'<meta name="twitter:card" content="([^"]*)">', body)
-    assert card_match is not None
-    assert card_match.group(1).strip() == "summary_large_image"
-
-
-def test_index_view_omits_og_image_without_cover_image_configured(client, publication):
-    url = get_landing_page_path(publication.project_id, publication.version)
-    body = client.get(url).content.decode()
-
-    assert 'property="og:image"' not in body
-    assert 'name="twitter:image"' not in body
-    card_match = re.search(r'<meta name="twitter:card" content="([^"]*)">', body)
-    assert card_match is not None
-    assert card_match.group(1).strip() == "summary"
 
 
 # --- Filenames the file_download route used to reject (newlines) ---
@@ -1485,7 +1435,6 @@ def test_catalog_page_is_indexable_and_lists_published_datasets_newest_first(cli
     assert response.status_code == 200
     assert ROBOTS_META.findall(body) == ["index, follow, max-image-preview:large"]
     assert re.search(r"<title>(.*?)</title>", body, re.S).group(1) == "Published datasets | Test Publisher"
-    assert '<meta property="og:title" content="Published datasets | Test Publisher">' in body
     assert '<meta name="description" content="Browse the research datasets published by Test Publisher.">' in body
     assert f'<link rel="canonical" href="http://testserver{CATALOG_PATH}">' in body
     assert "<h1>Published datasets</h1>" in _react_root(body)

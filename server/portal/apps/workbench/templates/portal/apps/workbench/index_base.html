@@ -52,22 +52,12 @@
 {% endblock %}
 {% comment %}
   These render inside <title>/meta `content`, so each stays on one line. max-image-preview:large allows full-size
-  cover images. `noindex_publication` (withdrawn or mid-publish) is always noindex. page_title, page_description and
-  site_name are set by IndexView on landing and catalog pages.
+  cover images. `noindex_publication` (withdrawn or mid-publish) is always noindex. page_title and page_description
+  are set by IndexView on landing and catalog pages.
 {% endcomment %}
 {% block robots %}{% if citation_context or catalog_page %}<meta name="robots" content="index, follow, max-image-preview:large">{% elif noindex_publication %}<meta name="robots" content="noindex, follow">{% else %}{{ block.super }}{% endif %}{% endblock %}
 {% block title %}{{ page_title|default:"Workbench" }}{% endblock %}
 {% block meta_description %}{% if page_description %}{{ page_description|truncatechars:160 }}{% else %}{{ block.super }}{% endif %}{% endblock %}
-{% block og_title %}{{ page_title|default:"Workbench" }}{% endblock %}
-{% block og_site_name %}{% if site_name %}{{ site_name }}{% else %}{{ block.super }}{% endif %}{% endblock %}
-{% block og_description %}{% if page_description %}{{ page_description|truncatechars:160 }}{% else %}{{ block.super }}{% endif %}{% endblock %}
-{% block og_image %}
-  {% if citation_context.cover_image_url %}
-    <meta property="og:image" content="{{ citation_context.cover_image_url }}">
-    <meta name="twitter:image" content="{{ citation_context.cover_image_url }}">
-  {% endif %}
-{% endblock %}
-{% block twitter_card %}{% if citation_context.cover_image_url %}summary_large_image{% else %}{{ block.super }}{% endif %}{% endblock %}
 {% block content %}
   <div id="react-root">
     {% comment %}
