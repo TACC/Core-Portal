@@ -26,7 +26,8 @@ from portal.apps.public_data.schema_org import (
     get_schema_org_json,
     get_unique_publication_file_objs,
 )
-from portal.apps.public_data.sitemap import SITEMAP_CACHE_SECONDS, build_sitemap_entries, render_sitemap
+from portal.apps.public_data.sitemap import SITEMAP_CACHE_SECONDS, build_sitemap_entries
+from portal.apps.public_data.sitemap_index import render_sitemap_page
 from portal.apps.publications.models import Publication
 from portal.apps.publications.utils import (
     get_archive_zip_path,
@@ -316,11 +317,11 @@ class PublicationSubpathNotFoundView(View):
 class SitemapView(View):
     """XML sitemap of the catalog page and every indexable landing page, with canonical URLs per origin."""
 
-    def get(self, request, *args, **kwargs):
+    def get(self, request, *args, page=None, **kwargs):
         entries = self._get_entries(request)
         if not entries:
             raise Http404("No published datasets to list.")
-        return HttpResponse(render_sitemap(entries), content_type="application/xml")
+        return HttpResponse(render_sitemap_page(request, entries, page), content_type="application/xml")
 
     def _get_entries(self, request):
         # v2: entries hold datetimes.

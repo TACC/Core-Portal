@@ -5,6 +5,8 @@ from html.parser import HTMLParser
 from pathlib import Path
 from xml.etree import ElementTree
 
+from portal.apps.publications.models import Publication
+
 
 def make_request(rf, path="/"):
     return rf.get(path)
@@ -155,9 +157,17 @@ ROBOTS_META = re.compile(r'<meta name="robots" content="([^"]*)">')
 SITEMAP_NS = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
 
 
+def _create_publications(count):
+    return [
+        Publication.objects.create(project_id=f"test.project-{n}", value=valid_base_meta(), tree={}, is_published=True)
+        for n in range(1, count + 1)
+    ]
+
+
 def _sitemap_locs(response):
     root = ElementTree.fromstring(response.content)
-    return [element.findtext("sm:loc", namespaces=SITEMAP_NS) for element in root.findall("sm:url", SITEMAP_NS)]
+    child = "sm:url" if root.tag == f"{{{SITEMAP_NS['sm']}}}urlset" else "sm:sitemap"
+    return [element.findtext("sm:loc", namespaces=SITEMAP_NS) for element in root.findall(child, SITEMAP_NS)]
 
 
 CATALOG_PATH = "/published-datasets/"
