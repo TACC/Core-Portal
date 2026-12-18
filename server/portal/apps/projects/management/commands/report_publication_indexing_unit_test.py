@@ -123,4 +123,21 @@ def test_reports_only_the_named_publications():
 def test_reports_a_fileless_publication_without_croissant_conformance():
     create("test.project-1", value=base_meta(fileObjs=[]))
 
-    assert "No Croissant conformance (no files" in run()
+    assert "No files, so no Croissant conformance." in run()
+
+
+def test_reports_a_missing_croissant_field_by_name():
+    create("test.project-1", value=base_meta(authors=[]))
+
+    assert "No Croissant conformance: missing required field(s) creator." in run()
+
+
+def test_tells_a_page_cut_to_100_files_apart_from_non_conformance():
+    files = [{"type": "file", "name": f"f{i}.bin", "path": f"/f{i}.bin", "sha256": H1} for i in range(101)]
+    create("test.project-1", value=base_meta(fileObjs=files))
+
+    output = run()
+
+    assert "The landing page lists 100 of 101 files and no ZIP" in output
+    assert "croissant.json conforms" in output
+    assert "No Croissant conformance" not in output

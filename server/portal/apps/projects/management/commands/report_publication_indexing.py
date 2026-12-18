@@ -11,7 +11,10 @@ from portal.apps.projects.schema_models.license_urls import resolve_license_url
 from portal.apps.public_data.links import get_publication_origin
 from portal.apps.public_data.schema_org import (
     CROISSANT_FILE_CHECKSUM_FIELDS,
+    LANDING_PAGE_MAX_FILE_OBJECTS,
+    REQUIRED_CROISSANT_FIELDS,
     get_citation_context,
+    get_schema_org_json,
     get_unique_publication_file_objs,
 )
 
@@ -90,7 +93,15 @@ def get_publication_problems(publication, stuck_before):
             "sitemap. Fix the publication's metadata."
         ]
     problems = []
-    if "conformsTo" not in schema_org_json:
+    file_count = sum(file_obj.get("type") == "file" for file_obj in file_objs)
+    # The page lists at most LANDING_PAGE_MAX_FILE_OBJECTS files and, without the ZIP, then drops `conformsTo`.
+    full_json = {} if "conformsTo" in schema_org_json else get_schema_org_json(publication, project_id, None, file_objs)
+    if "conformsTo" in full_json:
+        problems.append(
+            f"The landing page lists {LANDING_PAGE_MAX_FILE_OBJECTS} of {file_count} files and no ZIP, so its "
+            "JSON-LD makes no Croissant claim; croissant.json conforms."
+        )
+    elif "conformsTo" not in schema_org_json:
         license_value = publication.value.get("license")
         if not license_value:
             problems.append("No license, so no Croissant conformance. Add one and republish.")
@@ -110,8 +121,14 @@ def get_publication_problems(publication, stuck_before):
                 f"{len(unhashed)} file(s) have no checksum, so no Croissant conformance. Run "
                 f"`compute_publication_checksums {project_id}`."
             )
-        if not problems:
-            problems.append("No Croissant conformance (no files, or a Croissant-required field is missing).")
+        if not problems and not file_count:
+            problems.append("No files, so no Croissant conformance.")
+        elif not problems:
+            missing = [field for field in REQUIRED_CROISSANT_FIELDS if field not in full_json]
+            problems.append(
+                f"No Croissant conformance: missing required field(s) {', '.join(missing) or 'unknown'}. Fix the "
+                "publication's metadata and republish."
+            )
     if settings.PORTAL_PROJECTS_PUBLISHED_WEB_BASE_URL and file_objs and not publication.archive_sha256:
         problems.append(
             "No ZIP checksum, so the ZIP isn't listed as a download. Run "
