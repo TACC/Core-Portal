@@ -338,6 +338,37 @@ We use a modifed version of [GitFlow](https://datasift.github.io/gitflow/Introdu
 
 - _Note: [If you run `pnpm install` or `pnpm ci`, the link is destroyed.](https://github.com/npm/cli/issues/2380#issuecomment-1029967927) Repeat the above steps to restore it._
 
+### Published Dataset Landing Pages and Sitemap
+
+When `_PORTAL_PUBLICATION_DATACITE_URL_PREFIX` points at `/published-datasets`, published datasets get server-rendered landing pages at `/published-datasets/<published system id>` and a sitemap at `/published-datasets/sitemap.xml` (a sitemap index past 50,000). Other portals keep their landing pages under `/public-data/`. Camino doesn't route `/published-datasets` to the portal, so the deployment needs an nginx location, like DPMP's `publications.location.conf` in [Core Portal Deployments]:
+
+```nginx
+location ~ ^/published-datasets {
+    uwsgi_read_timeout 60s;
+    uwsgi_send_timeout 600s;
+    uwsgi_pass  portal_core;
+    include     /etc/nginx/uwsgi_params;
+    # Keeps relayed files' Content-Length (Camino sets `sub_filter_types *`).
+    sub_filter_types text/html;
+}
+```
+
+The deployment also needs:
+
+- `Sitemap: https://<host>/published-datasets/sitemap.xml` in the robots.txt it mounts at `/var/www/robots.txt` (DPMP mounts `dpmp-<env>.robots.txt`).
+- `X-Robots-Tag: noindex` on non-production hosts.
+- `_PORTAL_NOINDEX_APP_SHELL = True`, so only landing pages are indexed.
+- `_PORTAL_PUBLICATION_DATACITE_URL_PREFIX = "https://<public host>/published-datasets"`, so DOIs resolve to the landing pages.
+- `_PORTAL_PROJECTS_PUBLISHED_WEB_BASE_URL`, the public web mirror, to list the whole-dataset ZIP and folders; without it, files are relayed from Tapis.
+- `_PORTAL_PUBLICATION_ARCHIVE_APP_VERSION` 0.0.3 or later for file checksums (Croissant conformance), 0.0.4 or later for CSV/TSV `recordSet`s. The first line of each CSV/TSV file is taken as its header row.
+- Optionally, a `cache-map.http.conf` letting crawlers cache the sitemap, `croissant.json` and cover images; never landing pages.
+
+`manage.py check` warns when a setting above is missing (`public_data.W001`–`W004`).
+
+Landing pages carry Google Scholar's `citation_*` tags, but Scholar may not index datasets; Google Dataset Search is the main target.
+
+`manage.py report_publication_indexing --problems-only` lists datasets missing from search or Croissant conformance.
+
 #### Best Practices
 
 Sign your commits ([see this link](https://help.github.com/en/github/authenticating-to-github/managing-commit-signature-verification) for help)

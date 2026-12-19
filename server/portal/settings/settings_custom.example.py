@@ -11,7 +11,7 @@ _DEBUG = True
 # Namespace for portal
 _PORTAL_NAMESPACE = "CEP"
 
-VANITY_BASE_URL = "https://cep.test"
+_VANITY_BASE_URL = "https://cep.test"
 
 # To authenticate a user with the CMS after Portal login,
 # set the _LOGIN_REDIRECT_URL to the custom cms auth endpoint
@@ -235,6 +235,9 @@ _PORTAL_PROJECTS_ROOT_REVIEW_SYSTEM_NAME = "cep.project.review"
 _PORTAL_PROJECTS_PUBLISHED_SYSTEM_PREFIX = "cep.project.published"
 _PORTAL_PROJECTS_PUBLISHED_ROOT_DIR = "/corral/tacc/aci/CEP/projects/published"
 _PORTAL_PROJECTS_PUBLISHED_ROOT_SYSTEM_NAME = "cep.project.published"
+# Public HTTP mirror of _PORTAL_PROJECTS_PUBLISHED_ROOT_DIR; None streams from Tapis and lists no ZIP or folders.
+# e.g. "https://web.corral.tacc.utexas.edu/digitalporousmedia"
+_PORTAL_PROJECTS_PUBLISHED_WEB_BASE_URL = None
 
 _PORTAL_PUBLICATION_REVIEWERS_GROUP_NAME = "PROJECT_REVIEWER"
 _PROJECT_ADMIN_GROUP = "Project Admin"
@@ -244,10 +247,18 @@ _PROJECT_ADMIN_GROUP = "Project Admin"
 #######################
 
 _PORTAL_PUBLICATION_PUBLISHER = "CEP"
+# Mark the app shell and every page without its own robots tag noindex, so only landing pages are indexed, and give
+# pages the dataset-portal description and share-card defaults. DPMP sets True.
+_PORTAL_NOINDEX_APP_SHELL = False
+# Map extra license labels (beyond "ODC-BY 1.0" and "CC BY 4.0") to deed URLs and SPDX ids, e.g.
+# {"CC BY-SA 4.0": "https://creativecommons.org/licenses/by-sa/4.0/"} and {"CC BY-SA 4.0": "CC-BY-SA-4.0"}.
+_PORTAL_PUBLICATION_LICENSE_URLS = {}
+_PORTAL_PUBLICATION_LICENSE_SPDX_IDS = {}
 _PORTAL_PUBLICATION_ARCHIVE_APP_ID = ""
 _PORTAL_PUBLICATION_ARCHIVE_APP_VERSION = ""
 _PORTAL_PUBLICATION_RANCH_SYSTEM_ID = ""
 _PORTAL_PUBLICATION_DATACITE_SHOULDER = ""
+# Where DOIs resolve, e.g. "https://cep.test/public-data". DPMP's /published-datasets also makes that mount canonical.
 _PORTAL_PUBLICATION_DATACITE_URL_PREFIX = ""
 _DATACITE_URL = "https://api.test.datacite.org/"
 

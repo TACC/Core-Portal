@@ -12,6 +12,8 @@ https://docs.djangoproject.com/en/1.10/ref/settings/
 
 import os
 
+from portal.settings.settings_export import SETTINGS_EXPORT  # noqa: F401
+
 # Build paths inside the project like this: os.path.join(BASE_DIR, ...)
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -94,11 +96,24 @@ MIDDLEWARE = [
     "impersonate.middleware.ImpersonateMiddleware",
 ]
 
+# The workbench index.html includes the client build's "index.html" when DEBUG is off, which only exists in built
+# images, so tests render the index.j2 build template instead (public_data tests also render index.html with a stub).
+WORKBENCH_INDEX_TEMPLATE = "portal/apps/workbench/index.html"
+with open(os.path.join(BASE_DIR, "apps/workbench/templates/portal/apps/workbench/index.j2")) as f:
+    WORKBENCH_INDEX_J2 = f.read()
+
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
         "DIRS": [os.path.join(BASE_DIR, "templates"), os.path.join(BASE_DIR, "../../client/dist")],
         "OPTIONS": {
+            # locmem first, so it overrides the app's index.html; replaces APP_DIRS, which can't be combined with
+            # `loaders`.
+            "loaders": [
+                ("django.template.loaders.locmem.Loader", {WORKBENCH_INDEX_TEMPLATE: WORKBENCH_INDEX_J2}),
+                "django.template.loaders.filesystem.Loader",
+                "django.template.loaders.app_directories.Loader",
+            ],
             "context_processors": [
                 # Django core processors
                 "django.template.context_processors.debug",
@@ -108,14 +123,14 @@ TEMPLATES = [
                 "portal.utils.contextprocessors.analytics",
                 "portal.utils.contextprocessors.debug",
                 "portal.utils.contextprocessors.messages",
-            ],
-            "loaders": [
-                "django.template.loaders.filesystem.Loader",
-                "django.template.loaders.app_directories.Loader",
+                "django_settings_export.settings_export",
             ],
         },
     },
 ]
+
+# SETTINGS_EXPORT (imported above) matches settings.py's; without it, `{{ settings.* }}` in templates silently
+# renders empty under test settings.
 
 WSGI_APPLICATION = "portal.wsgi.application"
 
@@ -172,7 +187,8 @@ STATICFILES_FINDERS = [
     "django.contrib.staticfiles.finders.AppDirectoriesFinder",
 ]
 
-DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": "test"}}
+# In memory, so manage.py with these settings doesn't create a "test" SQLite file.
+DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}
 
 # DATABASES = {
 #     'default': {
@@ -193,6 +209,12 @@ PORTAL_PROJECTS_USE_SET_FACL_JOB = False
 PROJECT_ADMIN_GROUP = "Project Admin"
 
 
+PORTAL_CSS_FILENAMES = []
+
+GOOGLE_ANALYTICS_PROPERTY_ID = None
+
+DOCS_CHATBOT_URL = None
+
 PORTAL_KEYS_MANAGER = "portal.apps.accounts.managers.ssh_keys.KeysManager"
 PORTAL_PROJECTS_PEMS_APP_ID = "pems.app-test"
 
@@ -204,7 +226,40 @@ PORTAL_PROJECTS_PUBLISHED_SYSTEM_PREFIX = "test.project.published"
 
 PORTAL_PROJECTS_PUBLISHED_ROOT_SYSTEM_NAME = None
 
+PORTAL_PROJECTS_PUBLISHED_WEB_BASE_URL = None
+
 PORTAL_PUBLICATION_PUBLISHER = None
+
+# On, as in DPMP; tests for other portals override it.
+PORTAL_NOINDEX_APP_SHELL = True
+
+PORTAL_PUBLICATION_LICENSE_URLS = {}
+
+PORTAL_PUBLICATION_LICENSE_SPDX_IDS = {}
+
+PORTAL_PROJECTS_REVIEW_SYSTEM_PREFIX = "test.project.review"
+
+PORTAL_PROJECTS_ROOT_REVIEW_SYSTEM_NAME = "test.project.review"
+
+PORTAL_PUBLICATION_REVIEWERS_GROUP_NAME = "PROJECT_REVIEWER"
+
+PORTAL_PUBLICATION_ARCHIVE_APP_ID = ""
+
+PORTAL_PUBLICATION_ARCHIVE_APP_VERSION = ""
+
+PORTAL_PUBLICATION_RANCH_SYSTEM_ID = ""
+
+PORTAL_PUBLICATION_DATACITE_SHOULDER = ""
+
+# A path, as on DPMP: landing pages canonical under /published-datasets/ on the request's host. Overridden for other
+# portals.
+PORTAL_PUBLICATION_DATACITE_URL_PREFIX = "/published-datasets"
+
+DATACITE_URL = "https://api.test.datacite.org/"
+
+DATACITE_USER = "test.datacite.user"
+
+DATACITE_PASS = "test-datacite-pass"
 
 PORTAL_PROJECTS_ID_PREFIX = "test.project"
 

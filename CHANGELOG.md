@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+* task/WC-494: SEO and discoverability for published datasets: server-rendered landing pages with schema.org/Croissant 1.1 JSON-LD and Google Scholar and Dublin Core tags (#1375)
+* task/WC-494: Open Graph and Twitter Card tags on landing pages (#1375)
+* task/WC-494: A sitemap of published datasets (#1375)
+* task/WC-494: System checks `public_data.W001`–`W004` and `I001` for `/published-datasets/` portals (#1375)
+* task/WC-494: File, ZIP, cover-image and `croissant.json` routes (#1375)
+* task/WC-494: File checksums and CSV/TSV columns from the archive job (#1375)
+* task/WC-494: `report_publication_indexing` command listing datasets missing from search or Croissant conformance (#1375)
+* task/WC-494: Commands to backfill checksums and licenses and update DataCite (#1375)
+* task/WC-494: `withdraw_publication` command to withdraw or restore a publication and hide its DOI (#1375)
+
+### Changed
+* task/WC-494: DataCite metadata is kernel-4 with rights, ORCIDs, subjects and language, merged with the registered copy; each DOI resolves to its landing page's canonical URL, and a first publish stays noindex until its DOI is findable. Without an absolute `_PORTAL_PUBLICATION_DATACITE_URL_PREFIX`, minting needs `_VANITY_BASE_URL` (#1375)
+* task/WC-494: `base.html` gets `<html lang="en">`, analytics after the charset and no empty meta tags; migrations `publications.0004` and `0005` (#1375)
+
+### Fixed
+* task/WC-494: Nameless authors and empty identifiers are no longer sent to DataCite; stored DOIs, ORCIDs and keywords are normalized; the ORCID modal checks the check digit (#1375)
+
+### Security
+* task/WC-494: The published-file route serves only declared paths and sandboxes relayed files other than PDFs; JSON-LD text is escaped (#1375)
+
 ## [3.11.3] 02-25-25
 
 ### Added

@@ -56,6 +56,10 @@ export const drpMetadataValidate = (values) => {
   if (!values.cover_image) {
     errors.cover_image = 'Cover image is required';
   }
+  // Required for Croissant conformance; trimmed as on the server.
+  if (!values.license?.trim()) {
+    errors.license = 'License is required';
+  }
   return errors;
 };
 

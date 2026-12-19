@@ -32,6 +32,14 @@ class BaseFileMetadata(BaseMetadataModel):
     name: str | None = None
 
 
+class FileColumn(BaseMetadataModel):
+    """A column in a tabular file, loaded after publish from the archive job's header manifest (app 0.0.4+) so
+    `recordSet` needs no file I/O per request. Only names are known, so every field is typed sc:Text.
+    """
+
+    name: str
+
+
 class FileObj(BaseMetadataModel):
     """A file associated with a project graph entity."""
 
@@ -44,6 +52,10 @@ class FileObj(BaseMetadataModel):
     last_modified: str | None = None
     uuid: str | None = None
     value: dict | None = None
+    columns: list[FileColumn] | None = None
+    # Lowercase hex sha256, loaded after publish from the archive job's manifest (or backfilled by
+    # compute_publication_checksums) so `distribution` needs no hashing per request.
+    sha256: str | None = None
 
 
 class PartialTrashEntity(BaseMetadataModel):

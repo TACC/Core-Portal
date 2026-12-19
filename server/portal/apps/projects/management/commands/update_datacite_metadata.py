@@ -1,0 +1,120 @@
+"""Management command."""
+
+import json
+
+import networkx as nx
+from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
+
+from portal.apps.projects.management.publications import add_publication_arguments, get_publications
+from portal.apps.projects.workspace_operations.datacite_operations import (
+    get_datacite_json,
+    get_registered_doi_attributes,
+    is_doi_under_shoulder,
+    merge_registered_metadata,
+    upsert_datacite_json,
+)
+from portal.apps.projects.workspace_operations.project_publish_operations import write_publication_croissant_file
+from portal.apps.publications.utils import get_stored_publication_date
+
+
+class Command(BaseCommand):
+    """Re-send DataCite metadata for publications that already have a DOI
+
+    Rebuilds each payload as publish_publication_doi does, merged with DataCite's copy, and rewrites croissant.json.
+    DOIs outside this portal's prefix are skipped.
+
+    Examples:
+
+        Update specific publications:
+        >>> ./manage.py update_datacite_metadata DRP-1149 DRP-1152
+
+        Update every published publication:
+        >>> ./manage.py update_datacite_metadata --all
+
+        Print the payload that would be sent, without sending it (DataCite is still read, to merge):
+        >>> ./manage.py update_datacite_metadata --all --dry-run
+    """
+
+    help = "Re-send DataCite metadata for already-minted DOIs, rebuilt from the stored publications."
+
+    def add_arguments(self, parser):
+        add_publication_arguments(parser)
+        parser.add_argument("--dry-run", action="store_true", help="Print each payload without sending it.")
+
+    def handle(self, *args, **options):
+        publications = get_publications(options)
+
+        failed = []
+        croissant_failed = []
+        for publication in publications:
+            label = f"{publication.project_id} v{publication.version}"
+            if options["dry_run"]:
+                self.stdout.write(f"Would rewrite croissant.json for {label}")
+            else:
+                try:
+                    path = write_publication_croissant_file(publication)
+                except Exception as e:
+                    croissant_failed.append(publication.project_id)
+                    self.stderr.write(f"Failed to write croissant.json for {label}: {e}")
+                else:
+                    self.stdout.write(
+                        f"Wrote {path} ({label})"
+                        if path
+                        else f"Skipped croissant.json for {label}: not indexable, not Croissant-conformant, "
+                        "or no web mirror"
+                    )
+
+            doi = publication.value.get("doi")
+            if not doi:
+                self.stdout.write(f"Skipped {label}: no DOI")
+                continue
+            if not is_doi_under_shoulder(doi):
+                self.stdout.write(
+                    f"Skipped {label}: {doi} isn't under this portal's DataCite prefix "
+                    f"{settings.PORTAL_PUBLICATION_DATACITE_SHOULDER}"
+                )
+                continue
+
+            try:
+                pub_graph = nx.node_link_graph(publication.tree)
+                # Older publications have no stored date in the tree, so the row's `created` stands in; it's only
+                # used if DataCite has no Issued date registered.
+                root_value = pub_graph.nodes["NODE_ROOT"]["value"]
+                if not get_stored_publication_date(root_value):
+                    root_value["publicationDate"] = publication.created
+                datacite_json = get_datacite_json(pub_graph, publication.project_id, publication.version)
+            except Exception as e:
+                failed.append(publication.project_id)
+                self.stderr.write(f"Failed {label} ({doi}): couldn't build its DataCite metadata: {e}")
+                continue
+            # upsert_datacite_json drops it anyway; dropped here so --dry-run prints exactly what's sent.
+            datacite_json.pop("publicationYear", None)
+
+            if options["dry_run"]:
+                try:
+                    merged = merge_registered_metadata(datacite_json, get_registered_doi_attributes(doi))
+                except Exception as e:
+                    failed.append(publication.project_id)
+                    self.stderr.write(f"Failed {label} ({doi}): couldn't read its registered metadata: {e}")
+                    continue
+                self.stdout.write(f"Would update {doi} ({label}):\n{json.dumps(merged, indent=2)}")
+                continue
+
+            # Rejections (e.g. a 422) raise DataCiteError with DataCite's details; network failures raise requests
+            # exceptions.
+            try:
+                upsert_datacite_json(datacite_json, doi=doi)
+            except Exception as e:
+                failed.append(publication.project_id)
+                self.stderr.write(f"Failed {label} ({doi}): {e}")
+                continue
+            self.stdout.write(f"Updated {doi} ({label})")
+
+        errors = []
+        if failed:
+            errors.append(f"{len(failed)} DOI(s) not updated: {', '.join(failed)}")
+        if croissant_failed:
+            errors.append(f"{len(croissant_failed)} croissant.json file(s) not written: {', '.join(croissant_failed)}")
+        if errors:
+            raise CommandError("; ".join(errors))
